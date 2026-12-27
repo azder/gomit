@@ -1,0 +1,25 @@
+{
+  "name": "@azhder/gomit",
+  "version": "0.0.1",
+  "description": "",
+  "license": "MIT",
+  "author": "",
+  "type": "module",
+  "main": "./src/index.js",
+  "imports": {
+    "#*": "./*"
+  },
+  "bin": {
+    "gomit": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test \"src/**/*.test.js\"",
+    "format:watch": "node scripts/format.watch.js",
+    "build:collect": "node scripts/collect.script.js",
+    "watch": "node --test --watch \"src/**/*.test.js\"",
+    "check": "find src -name '*.js' -exec node -c {} +"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}

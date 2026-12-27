@@ -1,0 +1,56 @@
+{
+  "#dryRun": "Preview the assembled commit message without invoking git commit",
+  "dryRun": false,
+
+  "#verbose": "Enable debug logging (logD) across rigged functions",
+  "verbose": false,
+
+  "#format": "Subject line layout using {{slot}} placeholders",
+  "format": "{{tag}}{{area}}: {{subject}}",
+
+  "#slots": "Each slot defines input validation, optionality, and rendered output",
+  "slots": {
+    "tag": {
+      "#enum": "Keyed map of choices; exposes {{key}}, {{emoji}}, {{desc}}",
+      "enum": {
+        "new": {
+          "emoji": "✨",
+          "desc": "New functionality"
+        },
+        "fix": {
+          "emoji": "🦋",
+          "desc": "Bug fix"
+        },
+        "mod": {
+          "emoji": "♻️",
+          "desc": "Modify, refactor or tweak"
+        },
+        "ops": {
+          "emoji": "🔧",
+          "desc": "Config, docs, or deps"
+        },
+        "huh": {
+          "#": "Use for unknown, miscellaneous, uncategorizable commits",
+          "emoji": "❔",
+          "desc": "Unknown"
+        }
+      },
+      "render": "{{emoji}} {{key}}"
+    },
+
+    "area": {
+      "#enum": "Core software layers",
+      "enum": ["util", "rig", "conf", "scripts", "misc"],
+      "optional": true,
+      "render": "({{value}})",
+      "fallback": ""
+    },
+
+    "subject": ["^.{1,72}$", "u"],
+
+    "body": {
+      "pattern": [".*", "su"],
+      "optional": true
+    }
+  }
+}
