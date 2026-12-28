@@ -32,10 +32,10 @@
   },
   "scripts": {
     "test": "node --test \"src/**/*.test.js\"",
+    "test:watch": "node --test --watch \"src/**/*.test.js\"",
     "format:watch": "node scripts/format.watch.js",
     "build:collect": "node scripts/collect.script.js",
-    "watch": "node --test --watch \"src/**/*.test.js\"",
-    "check": "find src -name '*.js' -exec node -c {} +"
+    "build:check": "node scripts/check.script.js"
   },
   "files": [
     "src/**/*.js",
