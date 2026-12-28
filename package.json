@@ -1,6 +1,6 @@
 {
   "name": "@azhder/gomit",
-  "version": "0.0.4+4",
+  "version": "0.0.5+5",
   "description": "Zero-dependency interactive CLI helper for crafting structured git commit messages from a declarative .gomit.conf.json config",
   "license": "MIT",
   "author": "azder <https://github.com/azder>",
@@ -34,8 +34,9 @@
     "test": "node --test \"src/**/*.test.js\"",
     "test:watch": "node --test --watch \"src/**/*.test.js\"",
     "format:watch": "node scripts/format.watch.js",
-    "build:collect": "node scripts/collect.script.js",
-    "build:check": "node scripts/check.script.js"
+    "check:tsc": "npx -p typescript tsc --project jsconfig.json --noEmit",
+    "check:node": "node scripts/check.script.js",
+    "build:collect": "node scripts/collect.script.js"
   },
   "files": [
     "README.md",

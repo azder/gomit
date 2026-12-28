@@ -1,9 +1,9 @@
-import {RE_SLOT_SYNTAX, S_CLI_NAME, SY_ABORT, SY_INVALID, SY_SKIP} from '#src/core.const.js';
-import {bail, fail, flop, kvs2o, kv2k, kv2v, o2kvs, o2vs, obj, pass, prune} from '#src/util/object.util.js';
+import {INT_NOT_FOUND, RE_SLOT_SYNTAX, S_CLI_NAME, SY_ABORT, SY_INVALID, SY_SKIP} from '#src/core.const.js';
 
 import {coerce, define} from '#src/util/define.util.js';
 import {tie} from '#src/util/function.util.js';
 import {ontoInteger} from '#src/util/number.util.js';
+import {bail, C, fail, flop, kv2k, kv2v, kvs2o, o2kvs, o2vs, obj, pass, prune} from '#src/util/object.util.js';
 import {
     isBetween,
     isEnumKey,
@@ -13,6 +13,7 @@ import {
     isNotNil,
     isObject,
     isObjectFilled,
+    isPassNil,
     isRegExp,
     isStringFilled,
     isTrue,
@@ -20,6 +21,8 @@ import {
 import {str, trm} from '#src/util/string.util.js';
 
 const url = import.meta.url;
+
+export const ontoPreview = $ => [trm($?.subject), trm($?.body)].filter(Boolean).join('\n\n');
 
 const validateSyntax = $ =>
     isNil($) ? pass(RE_SLOT_SYNTAX) : isRegExp($) ? pass($) : fail(`Syntax must be a RegExp, got ${str($)}`);
@@ -107,19 +110,22 @@ export const pickOption = define(
         const menu = items.map($ => $.line).join('\n');
         write(`\n${menu}\n`);
 
-        const prompt = optional ? 'Select number (Enter to skip): ' : 'Select number: ';
+        const prompt = optional ? 'Select option (Enter to skip): ' : 'Select option: ';
         const rChoice = await ask({prompt, prefill});
         if (isFail(rChoice)) return flop(`${E.ask}: Failed to read option selection`, rChoice);
 
         if (SY_ABORT === rChoice.pass) return rChoice;
 
-        const raw = trm(rChoice.pass);
-        if (optional && !raw) return pass(SY_SKIP);
+        const s = trm(rChoice.pass);
+        if (optional && !s) return pass(SY_SKIP);
 
-        const num = ontoInteger(raw);
-        if (isBetween(1, items.length, num)) return pass(items[num - 1].choice);
+        const n = ontoInteger(s);
+        if (isBetween(1, items.length, n)) return pass(items[n - 1].choice);
 
-        const fail = `Invalid selection "${raw}", expected 1..${items.length}`;
+        const found = items.find($ => s === $.choice.key || s === $.choice.value);
+        if (found) return pass(found.choice);
+
+        const fail = `Invalid selection "${s}", expected 1..${items.length} or option name`;
         return bail({pass: SY_INVALID, fail, slot: `${E.choice}: ${fail}`});
     },
 );
@@ -151,8 +157,8 @@ const formatAllowedChoices = items => {
 
 const matchEnumEntry = $ => {
     const {given, items} = $ ?? {};
-    const kvs = o2kvs(items);
 
+    const kvs = o2kvs(items);
     const int = ontoInteger(given);
     if (isBetween(1, kvs.length, int)) return kvs[int - 1];
 
@@ -162,44 +168,76 @@ const matchEnumEntry = $ => {
     return void 1;
 };
 
-const resolveEnumSlot = async $ => {
-    //
+const renderSlotOutcome = $ => {
+    const rVal = renderSlotValue($);
+    if (isFail(rVal)) return rVal;
 
-    const {E, force, name, props, given, prefill} = $ ?? {};
-    const {enum: items, render} = $?.slot ?? {};
+    const answer = str($?.answer);
+    return pass({rendered: rVal.pass, answer});
+};
 
-    if (isNil(given) && (isEnumKey(props, 'value') || isEnumKey(props, 'key'))) {
-        const val = str(props.value ?? props.key);
-        return renderSlotValue({render, slots: {key: val, value: val, ...props}});
+const resolveEnumGiven = $ => {
+    const {E, force, name, props, answer} = $ ?? {};
+    const slot = $?.slot ?? {};
+
+    const items = slot['enum'];
+    const matched = matchEnumEntry({items, given: answer});
+    const kvs = o2kvs(items);
+
+    if (!matched && !force) {
+        const list = formatAllowedChoices(items);
+        const fail = `Invalid "${name}" choice "${answer}", expected 1..${kvs.length} or one of: ${list}`;
+        return bail({pass: SY_INVALID, fail, slot: `${E.enum}: ${fail}`});
     }
 
-    if (isNotNil(given)) {
-        //
-        const matched = matchEnumEntry({items, given});
+    const foundIndex = matched ? kvs.findIndex(kv => kv2k(kv) === kv2k(matched)) : INT_NOT_FOUND;
+    const found = INT_NOT_FOUND === foundIndex ? answer : String(foundIndex + 1);
+    const choice = matched ? fromEntryOntoChoice(matched) : {key: answer, value: answer};
 
-        if (!matched && !force) {
-            const n = o2kvs(items).length;
-            const list = formatAllowedChoices(items);
-            const fail = `Invalid "${name}" choice "${given}", expected 1..${n} or one of: ${list}`;
-            return bail({pass: SY_INVALID, fail, slot: `${E.enum}: ${fail}`});
-        }
+    return renderSlotOutcome({render: slot.render, slots: {...choice, ...props}, answer: found});
+};
 
-        const fallback = matched ? fromEntryOntoChoice(matched) : {key: given, value: given};
-        return renderSlotValue({render, slots: {...fallback, ...props}});
-    } // given
-
-    const {ask, write} = $ ?? {};
-    const {fallback, optional} = $?.slot ?? {};
+const resolveEnumPrompt = async $ => {
+    const {E, ask, write, name, props, prefill} = $ ?? {};
+    const slot = $?.slot ?? {};
 
     write(`\nChoose ${name}:\n`);
 
-    const rPicked = await pickOption({ask, write, items, optional, prefill});
+    const items = slot['enum'];
+    const rPicked = await pickOption({ask, write, items: items, optional: slot.optional, prefill});
+
     if (isFail(rPicked)) return flop(`${E.pick}: Failed to pick "${name}"`, rPicked);
-
+    if (SY_SKIP === rPicked.pass) return pass({rendered: slot.fallback, answer: ''});
     if (SY_ABORT === rPicked.pass) return rPicked;
-    if (SY_SKIP === rPicked.pass) return pass(fallback);
 
-    return renderSlotValue({render, slots: {...rPicked.pass, ...props}});
+    const foundIndex = o2kvs(items).findIndex(kv => kv2k(kv) === rPicked.pass.key);
+    const answer = INT_NOT_FOUND === foundIndex ? '' : String(foundIndex + 1);
+
+    return renderSlotOutcome({render: slot.render, slots: {...rPicked.pass, ...props}, answer});
+};
+
+const resolveEnumSlot = async $ => {
+    //
+
+    const {E, interactive, name, props, given, prefill} = $ ?? {};
+    const slot = $?.slot ?? {};
+
+    if (isNil(given) && (isEnumKey(props, 'value') || isEnumKey(props, 'key'))) {
+        const value = str(props.value ?? props.key);
+        const {render} = slot;
+        return renderSlotOutcome({render, slots: {key: value, value, ...props}, answer: ''});
+    }
+
+    if (isNotNil(given)) return resolveEnumGiven({...$, answer: given});
+    if (interactive) return resolveEnumPrompt($);
+
+    if (isStringFilled(prefill)) return resolveEnumGiven({...$, answer: prefill});
+
+    const {fallback: rendered, optional} = slot;
+    if (optional) return pass({rendered, answer: ''});
+
+    const fail = `Missing required slot "${name}"`;
+    return bail({pass: SY_INVALID, fail, slot: `${E.missing}: ${fail}`});
 };
 
 const readSlotText = async $ => {
@@ -207,9 +245,17 @@ const readSlotText = async $ => {
 
     if (isNotNil($?.given)) return pass($?.given);
 
-    const {E, ask, name, prefill} = $ ?? {};
-
+    const {E, ask, interactive, name, prefill} = $ ?? {};
     const optional = isTrue($?.slot?.optional);
+
+    if (!interactive) {
+        if (isStringFilled(prefill)) return pass(prefill);
+        if (optional) return pass(SY_SKIP);
+
+        const fail = `Missing required slot "${name}"`;
+        return bail({pass: SY_INVALID, fail, slot: `${E.missing}: ${fail}`});
+    }
+
     const prompt = optional ? `\n${name} (Enter to skip): ` : `\n${name}: `;
 
     const rInput = await ask({prompt, prefill});
@@ -229,14 +275,19 @@ const resolvePatternSlot = async $ => {
     const rText = await readSlotText($);
     if (isFail(rText) || SY_ABORT === rText.pass) return rText;
 
+    const slot = $?.slot ?? {};
+
     const value = rText.pass;
-    if (SY_SKIP === value) return pass($?.slot?.fallback);
+    if (SY_SKIP === value) return pass({rendered: slot.fallback, answer: ''});
 
-    const {force, name, props, slot} = $ ?? {};
-    const {pattern, render} = slot ?? {};
-    if (force || pattern.test(value)) return renderSlotValue({render, slots: {value, ...props}});
+    const pattern = slot.pattern;
 
-    const {E} = $ ?? {};
+    if ($?.force || (isRegExp(pattern) && pattern.test(value))) {
+        const slots = {value, ...($?.props ?? {})};
+        return renderSlotOutcome({render: slot.render, slots, answer: value});
+    }
+
+    const {E, name} = $ ?? {};
     const fail = `Invalid "${name}" value "${value}", must match ${pattern}`;
     return bail({pass: SY_INVALID, fail, slot: `${E.pattern}: ${fail}`});
 };
@@ -268,6 +319,7 @@ export const resolveSlot = define(
             ask: isFunction,
             force: coerce(isTrue),
             given: $ => pass(isNotNil($) ? trm($) : null),
+            interactive: coerce(isTrue),
             name: isStringFilled,
             prefill: coerce(trm),
             props: coerce(obj),
@@ -275,6 +327,7 @@ export const resolveSlot = define(
             write: isFunction,
         },
     },
+    // TODO: too small facade, maybe retire resolveSlot and promote the other two as rigs
     async $ => (isObjectFilled($.slot.enum) ? resolveEnumSlot($) : resolvePatternSlot($)),
 );
 
@@ -297,67 +350,87 @@ const fromGivenOntoSlotProps = (name, given) => {
     return kvs2o(entries);
 };
 
-const resolveAllSlots = async $ => {
-    //
-
-    const {E, ask, force, write, slots, given: $given, defaults} = $ ?? {};
-    const pairs = [];
-    const isGiven = tie(isEnumKey, $given);
-    const isDefault = tie(isEnumKey, defaults);
-
-    for (const [name, slot] of o2kvs(slots)) {
+export const rigResolveAllSlots = define(
+    {
+        name: 'resolveAllSlots',
+        url,
+        schema: {
+            ask: isFunction,
+            defaults: coerce(obj),
+            force: coerce(isTrue),
+            given: coerce(obj),
+            interactive: coerce(isTrue),
+            slots: isObjectFilled,
+            write: isFunction,
+        },
+    },
+    async $ => {
         //
 
-        const props = fromGivenOntoSlotProps(name, $given);
-        const given = isGiven(name) ? $given[name] : null;
-        const prefill = isDefault(name) ? str(defaults[name]) : '';
-        const rSlot = await resolveSlot({ask, force, write, name, props, slot, given, prefill});
+        const {E, ask, defaults, force, given: $given, interactive, slots, write} = $;
+        const isGiven = tie(isEnumKey, $given);
+        const isDefault = tie(isEnumKey, defaults);
 
-        if (isFail(rSlot)) return flop(`${E.slot}: Failed to resolve slot "${name}"`, rSlot);
-        if (SY_ABORT === rSlot.pass) return rSlot;
+        const answers = [];
+        const rendered = [];
 
-        pairs.push([name, rSlot.pass]);
-    }
+        for (const [name, slot] of o2kvs(slots)) {
+            //
 
-    return pass(kvs2o(pairs));
-};
+            const props = fromGivenOntoSlotProps(name, $given);
+            const given = isGiven(name) ? $given[name] : null;
+            const prefill = isDefault(name) ? str(defaults[name]) : '';
+            const rSlot = await resolveSlot({ask, force, given, interactive, name, prefill, props, slot, write});
 
-export const buildMessage = define(
+            if (isFail(rSlot)) return flop(`${E.slot}: Failed to resolve slot "${name}"`, rSlot);
+            if (isPassNil(rSlot)) return fail(`${E.empty}: Empty outcome for slot "${name}"`);
+            if (SY_ABORT === rSlot.pass) return rSlot;
+
+            const {rendered: val, answer} = rSlot.pass;
+            rendered.push([name, val]);
+            answers.push([name, answer]);
+        }
+
+        return pass({slots: kvs2o(rendered), answers: kvs2o(answers)});
+    },
+);
+
+export const rigBuildMessage = define(
     {
         name: 'buildMessage',
         url,
         schema: {
-            ask: isFunction,
             config: validateMessageConfig,
             defaults: coerce(obj),
             force: coerce(isTrue),
             given: coerce(obj),
-            write: isFunction,
+            interactive: coerce(isTrue),
+            resolveAllSlots: isFunction,
         },
     },
-    async ({E, ask, force, defaults, write, config, given}) => {
+    async ({E, config, defaults, force, given, interactive, resolveAllSlots}) => {
         //
 
         const {slots, format: template} = config;
-        const rSlots = await resolveAllSlots({E, ask, force, defaults, write, slots, given});
+        const rSlots = await resolveAllSlots({defaults, force, given, interactive, slots});
         if (isFail(rSlots) || SY_ABORT === rSlots.pass) return rSlots;
+        if (isPassNil(rSlots)) return fail(`${E.empty}: Empty outcome from slot resolution`);
 
-        const rSubject = interpolate({template, slots: rSlots.pass});
+        const rSubject = interpolate({template, slots: rSlots.pass.slots});
         if (isFail(rSubject)) return flop(`${E.format}: Failed to format commit subject`, rSubject);
 
         const subject = trm(rSubject.pass);
         if (!subject) return fail(`${E.subject}: Commit subject cannot be empty`);
 
-        const body = trm(rSlots.pass.body);
-
-        return pass({subject, body});
+        const body = trm(rSlots?.pass?.slots?.body);
+        return pass({subject, body, answers: rSlots.pass.answers});
     },
 );
 
 const formatArg = $ => (/[\s"'\\]/.test($) ? JSON.stringify($) : $);
 const formatGitCommand = $ => `git ${$.map(formatArg).join(' ')}`;
 
-export const commitMessage = define(
+export const rigCommitMessage = define(
     {
         name: 'commitMessage',
         url,
@@ -374,7 +447,7 @@ export const commitMessage = define(
     ({E, attempt, write, amend, build, dryRun, subject, body}) => {
         //
 
-        const preview = body ? `${subject}\n\n${body}` : subject;
+        const preview = ontoPreview({subject, body});
 
         if (build) {
             write(`${preview}\n`);
@@ -403,11 +476,11 @@ const fromSlotOntoMatcher = $ => {
     const name = str($?.name);
     const slot = $?.slot ?? {};
     const syntax = $?.syntax ?? RE_SLOT_SYNTAX;
-    const {enum: items, pattern, render, optional} = slot;
+    const {enum: $enum, pattern, render, optional} = slot;
 
-    if (isObjectFilled(items)) {
+    if (isObjectFilled($enum)) {
         const table = kvs2o(
-            o2kvs(items).map((kv, i) => {
+            o2kvs($enum).map((kv, i) => {
                 const rVal = renderSlotValue({render, slots: fromEntryOntoChoice(kv), syntax});
                 return [isFail(rVal) ? str(kv2k(kv)) : rVal.pass, String(i + 1)];
             }),
@@ -473,7 +546,7 @@ const fromHeadOntoSlots = $ => {
     return kvs2o(pairs);
 };
 
-export const readLastCommit = define(
+export const rigReadLastCommit = define(
     {
         name: 'readLastCommit',
         url,
@@ -499,5 +572,104 @@ export const readLastCommit = define(
                 ...prune({body: body && isEnumKey(config.slots, 'body') ? body : prune.SKIP}),
             },
         });
+    },
+);
+
+const CONFIRMS = C({
+    '': 'yes',
+    y: 'yes',
+    yes: 'yes',
+    r: 'redo',
+    redo: 'redo',
+    n: 'cancel',
+    no: 'cancel',
+    c: 'cancel',
+    cancel: 'cancel',
+});
+
+export const rigConfirmCommit = define(
+    {
+        name: 'confirmCommit',
+        url,
+        schema: {
+            ask: isFunction,
+            write: isFunction,
+            subject: isStringFilled,
+            body: coerce(trm),
+        },
+    },
+    async ({E, ask, write, subject, body}) => {
+        //
+
+        const preview = ontoPreview({subject, body});
+        write(`\nCommit message:\n${preview}\n`);
+
+        while (true) {
+            const rAnswer = await ask({prompt: '\nCommit? [Y]es / [r]edo / [c]ancel: '});
+            if (isFail(rAnswer)) return flop(`${E.ask}: Failed to read confirmation`, rAnswer);
+            if (SY_ABORT === rAnswer.pass) return rAnswer;
+
+            const raw = trm(rAnswer.pass);
+            const key = raw.toLowerCase();
+
+            if (!isEnumKey(CONFIRMS, key)) {
+                write(`Invalid confirmation "${raw}", expected y, r, or c.\n`);
+                continue;
+            }
+
+            const action = CONFIRMS[key];
+            if (CONFIRMS.cancel === action) {
+                write('Aborted.\n');
+                return pass(SY_ABORT);
+            }
+
+            return pass(action);
+        }
+    },
+);
+
+export const rigDraftMessage = define(
+    {
+        name: 'draftMessage',
+        url,
+        schema: {
+            buildMessage: isFunction,
+            confirmCommit: isFunction,
+            config: validateMessageConfig,
+            defaults: coerce(obj),
+            force: coerce(isTrue),
+            given: coerce(obj),
+            interactive: coerce(isTrue),
+            needConfirm: coerce(isTrue),
+        },
+    },
+    async ({E, buildMessage, confirmCommit, config, defaults, force, given, interactive, needConfirm}) => {
+        //
+
+        const state = {defaults, message: null};
+
+        while (!state.message) {
+            const rMessage = await buildMessage({config, defaults: state.defaults, force, given, interactive});
+            if (isFail(rMessage) || SY_ABORT === rMessage.pass) return rMessage;
+
+            if (!needConfirm) {
+                state.message = rMessage.pass;
+                break;
+            }
+
+            const {subject, body, answers} = rMessage.pass;
+            const rConfirm = await confirmCommit({subject, body});
+            if (SY_ABORT === rConfirm.pass) return rConfirm;
+            if (isFail(rConfirm)) return flop(`${E.confirm}: Failed to confirm commit`, rConfirm);
+
+            if (CONFIRMS.redo === rConfirm.pass) {
+                state.defaults = answers;
+                continue;
+            }
+
+            state.message = rMessage.pass;
+        }
+
+        return pass(state.message);
     },
 );

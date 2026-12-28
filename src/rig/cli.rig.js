@@ -1,8 +1,8 @@
 import {INT_NOT_FOUND, S_CLI_NAME, SY_INVALID} from '#src/core.const.js';
-import {arr, first, last} from '#src/util/array.util.js';
+import {arr, first} from '#src/util/array.util.js';
 import {ontoTrit} from '#src/util/boolean.util.js';
 import {coerce, define} from '#src/util/define.util.js';
-import {bail, C, fail, kvs2o, kv2k, kv2v, o2kvs, pass, toss} from '#src/util/object.util.js';
+import {bail, C, fail, kv2k, kv2v, kvs2o, o2kvs, pass, toss} from '#src/util/object.util.js';
 import {isEnumKey, isFail, isFunction, isLogger, isTrue} from '#src/util/predicate.util.js';
 import {str, trm} from '#src/util/string.util.js';
 
@@ -18,8 +18,10 @@ const CLI_OPTIONS = C({
     'dry-run': {type: 'boolean', desc: 'Preview commit message without committing'},
     force: {type: 'boolean', desc: 'Bypass slot validation checks'},
     help: {type: 'boolean', short: 'h', desc: 'Show this help message'},
+    interactive: {type: 'boolean', short: 'i', desc: 'Prompt interactively (default: true, false for build)'},
     slot: {type: 'string', short: 's', multiple: true, desc: 'Set slot value', arg: '<name>=<value>'},
     verbose: {type: 'boolean', short: 'v', desc: 'Enable verbose logging'},
+    yes: {type: 'boolean', short: 'y', desc: 'Skip confirmation prompt before committing'},
 });
 
 const fromOptionOntoDescription = $ => str(kv2v($).desc);
@@ -68,11 +70,13 @@ Subcommands:
 Options:
 ${fromOptionsOntoFormatted(CLI_OPTIONS)}
 
+Flags --dry-run, --interactive, and --verbose also accept --no-<flag>.
+
 Slots:
   Pass -s <name>=<value> (or -s <name>.<prop>=<value>) to prefill slot values in any order.
 `.trimStart();
 
-export const abort = define(
+export const rigAbort = define(
     {
         name: 'abort',
         url,
@@ -107,7 +111,7 @@ export const abort = define(
     },
 );
 
-export const cli = define(
+export const rigCli = define(
     {
         name: 'cli',
         url,
@@ -134,6 +138,7 @@ export const cli = define(
             const head = first(positionals);
             const subbed = isEnumKey(SUBCOMMANDS, head);
             const {amend, build} = subbed ? SUBCOMMANDS[head] : {amend: false, build: false};
+            const interactive = ontoTrit(cliVals.interactive) ?? !build;
 
             return pass({
                 amend,
@@ -143,8 +148,10 @@ export const cli = define(
                 dryRun: ontoTrit(cliVals['dry-run']),
                 force: Boolean(cliVals.force),
                 help: Boolean(cliVals.help),
+                interactive,
                 slots: rSlots.pass,
                 verbose: ontoTrit(cliVals.verbose),
+                yes: Boolean(cliVals.yes),
             });
         } catch (e) {
             const {E} = $;

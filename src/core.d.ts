@@ -14,9 +14,8 @@ declare namespace gomit {
     };
 
     export type Outcome<P = unknown, F = unknown> =
-
-        | { pass: P | null; fail?: F | null; stack?: string[] }
-        | { pass?: P | null; fail: F | null; stack?: string[] };
+        | { pass: P | null; fail?: F | null; stack?: unknown[] }
+        | { pass?: P | null; fail: F | null; stack?: unknown[] };
 
     export type Rig<In, P = unknown, F = unknown> = Transformer<In, Outcome<P, F>>;
     export type AsyncRig<In, P = unknown, F = unknown> = Transformer<In, Promise<Outcome<P, F>>>;

@@ -35,7 +35,7 @@ export const readFile = define(
     },
 );
 
-export const attempt = define(
+export const rigAttempt = define(
     {
         name: 'attempt',
         url,
@@ -63,7 +63,7 @@ export const attempt = define(
 
 const isAbortError = $ => 'ABORT_ERR' === $?.code || 'AbortError' === $?.name;
 
-export const createAsk = define(
+export const rigCreateAsk = define(
     {
         name: 'createAsk',
         url,
@@ -97,7 +97,7 @@ export const createAsk = define(
         },
 );
 
-export const createWrite = define(
+export const rigCreateWrite = define(
     {
         name: 'createWrite',
         url,

@@ -83,6 +83,7 @@ const validatePattern = $ => {
     return pass([source, '']);
 };
 
+// TODO: remove if unused, but make sure tests are refactored for some other function
 export const normalizePattern = define(
     {
         name: 'normalizePattern',
@@ -168,7 +169,7 @@ const validateOverrides = $ => {
     return pass(kvs2o(defined));
 };
 
-export const loadConfig = define(
+export const rigLoadConfig = define(
     {
         name: 'loadConfig',
         url,

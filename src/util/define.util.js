@@ -4,12 +4,19 @@ import {fail, o2kves, outcome, toss} from '#src/util/object.util.js';
 import {isFail, isFunction, isObject, isStringFilled} from '#src/util/predicate.util.js';
 import {str, trm} from '#src/util/string.util.js';
 
+/**
+ * Creates a cached error-tag proxy yielding `'url name E.<key>'`.
+ * Each `<key>` must be unique within its `define()` block so `(url, name, key)` pinpoints a single failure site.
+ */
 const tag = prefix =>
     new Proxy(Object.create(null), {
         get: (target, prop) => (target[prop] ??= trm(`${prefix} E.${String(prop)}`)),
     });
 
-// special case, have it short because many errors will be reported by this utility
+/**
+ * Special case, have it with short url in `'url name E.<key>'`
+ *  because many errors will be reported by this utility
+ *  */
 const ED = tag(
     `${str(import.meta.url)
         .split('/')
@@ -61,19 +68,19 @@ export const define = (meta, fn) => {
     const E = tag(trm(`${str(meta.url)} ${name}`));
     const ruleEntries = o2kves(schema);
 
-    const isValBad = ([, val]) => true !== val && isFail(val);
-    const isValUntrue = ([, val]) => true !== val;
+    const isValBad = ([, v]) => false === v || (true !== v && isFail(v));
+    const isValUntrue = ([, v]) => true !== v;
 
     const wrapper = (...$$) => {
         const $ = first($$) ?? {};
 
         const results = ruleEntries.map(([k, r]) => [k, isFunction(r) ? r($[k]) : r]);
+        const fails = results.filter(isValBad);
 
-        const fromEntryOntoFormatted = ([key, val]) =>
-            isStringFilled(val?.fail) ? `${String(key)}: ${val.fail}` : String(key);
-        const fails = results.filter(isValBad).map(fromEntryOntoFormatted);
-
-        if (fails.length) return fail(`${ED.args}: ${name}: ${fails.join(', ')}`);
+        if (fails.length) {
+            const format = ([k, v]) => (isStringFilled(v?.fail) ? `${String(k)}: ${v.fail}` : String(k));
+            return fail(`${ED.args}: ${name}: ${fails.map(format).join(', ')}`);
+        }
 
         let arg;
         try {

@@ -1,6 +1,6 @@
 export const S_HELP: string;
 
-export namespace abort {
+export namespace rigAbort {
     export type $ = {
         L: gomit.Logger;
         exit: (code: number) => void;
@@ -9,9 +9,9 @@ export namespace abort {
     };
 }
 
-export const abort: gomit.Rig<abort.$>;
+export const rigAbort: gomit.Rig<rigAbort.$>;
 
-export namespace cli {
+export namespace rigCli {
     export type $ = {
         parseArgs: typeof import('node:util').parseArgs;
         argv?: unknown[];
@@ -25,9 +25,11 @@ export namespace cli {
         dryRun: gomit.Trit;
         force: boolean;
         help: boolean;
+        interactive: boolean;
         slots: Record<string, string>;
         verbose: gomit.Trit;
+        yes: boolean;
     };
 }
 
-export const cli: gomit.Rig<cli.$, cli.Pass, string>;
+export const rigCli: gomit.Rig<rigCli.$, rigCli.Pass, string>;

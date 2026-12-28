@@ -11,6 +11,7 @@ const GLOBS = Object.freeze([
 
     'README.md',
     'docs/**/*',
+    'ver.json',
     'package.json',
     '.gomit.conf.json',
     'jsconfig.json',

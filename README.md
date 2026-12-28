@@ -51,8 +51,10 @@ gomit [amend|build] [options] [subject]
 | `--dry-run`           | Preview the `git commit` command and message without running Git (supports `--no-dry-run`). |
 | `--force`             | Bypass enum choice and regex pattern validation checks.                                     |
 | `-h, --help`          | Show the CLI help message.                                                                  |
+| `-i, --interactive`  | Prompt interactively (default true, false for build; accepts --no-interactive).|
 | `-s, --slot <k>=<v>`  | Prefill a slot value or property (repeatable, any order).                                   |
 | `-v, --verbose`       | Enable debug logging and full failure trace output (supports `--no-verbose`).               |
+| `-y, --yes`   | Skip the confirmation prompt before committing.   |
 
 ### Prefilling Slots on the CLI (`-s` & Positional `[subject]`)
 

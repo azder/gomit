@@ -18,9 +18,12 @@ export const isArray = $ => Array.isArray($);
 export const isObject = $ => null !== $ && 'object' === typeof $ && !Array.isArray($);
 export const isRegExp = $ => $ instanceof RegExp;
 
-export const isPass = $ => null === $?.fail || void 1 === $?.fail;
-export const isFail = $ => null !== $?.fail && void 1 !== $?.fail;
 export const isOutcome = $ => !!$ && Object.hasOwn($, 'pass') && Object.hasOwn($, 'fail');
+export const isFail = $ => null !== $?.fail && void 1 !== $?.fail;
+export const isPass = $ => null === $?.fail || void 1 === $?.fail;
+export const isPassNil = $ => null === $?.pass || void 1 === $?.pass;
+export const isPassNull = $ => null === $?.pass;
+export const isPassVoid = $ => void 1 === $?.pass;
 
 export const isEnumKey = (obj, key) => Boolean(obj) && Object.hasOwn(obj, key);
 export const isEnumVal = (obj, val) => Boolean(obj) && Object.values(obj).includes(val);
