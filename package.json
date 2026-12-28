@@ -1,9 +1,27 @@
 {
   "name": "@azhder/gomit",
-  "version": "0.0.1",
-  "description": "",
+  "version": "0.0.1+3",
+  "description": "Zero-dependency interactive CLI helper for crafting structured git commit messages from a declarative .gomit.conf.json config",
   "license": "MIT",
-  "author": "",
+  "author": "azder <https://github.com/azder>",
+  "homepage": "https://github.com/azder/gomit#readme",
+  "bugs": {
+    "url": "https://github.com/azder/gomit/issues"
+  },
+  "repository": {
+    "url": "git+https://github.com/azder/gomit.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "git",
+    "commit",
+    "cli",
+    "conventional-commits",
+    "commitizen",
+    "zero-dependencies"
+  ],
   "type": "module",
   "main": "./src/index.js",
   "imports": {
@@ -18,6 +36,14 @@
     "build:collect": "node scripts/collect.script.js",
     "watch": "node --test --watch \"src/**/*.test.js\"",
     "check": "find src -name '*.js' -exec node -c {} +"
+  },
+  "files": [
+    "src/**/*.js",
+    "src/**/*.d.ts",
+    "!src/**/*.test.js"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12"
