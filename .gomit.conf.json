@@ -1,6 +1,6 @@
 {
   "#dryRun": "Preview the assembled commit message without invoking git commit",
-  "dryRun": true,
+  "dryRun": false,
 
   "#verbose": "Enable debug logging (logD) across rigged functions",
   "verbose": false,

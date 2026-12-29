@@ -1,5 +1,4 @@
 import {rigCli, S_HELP} from '#src/rig/cli.rig.js';
-import {ontoPreview} from '#src/rig/commit.rig.js';
 import {arr} from '#src/util/array.util.js';
 import {coerce, define, schema} from '#src/util/define.util.js';
 import {flop, pass} from '#src/util/object.util.js';

@@ -4,7 +4,7 @@ export namespace rigBoot {
         argv?: unknown[];
         loadConfig: typeof import('./conf.rig.js').rigLoadConfig;
         parseArgs: typeof import('node:util').parseArgs;
-        readLastCommit: typeof import('./commit.rig.js').rigReadLastCommit;
+        readLastCommit: typeof import('./git.rig.js').rigReadLastCommit;
         write: typeof import('./io.rig.js').rigWrite;
     };
 
@@ -14,7 +14,11 @@ export namespace rigBoot {
         help: false;
         config: gomit.Config;
         overrides: import('./cli.rig.js').rigCli.Pass;
-        prev: { head: string; body: string; slots: Record<string, string> } | null;
+        prev: {
+            head: string;
+            body: string;
+            slots: Record<string, string>;
+        } | null;
     };
 }
 

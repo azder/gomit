@@ -1,9 +1,8 @@
-import {INT_NOT_FOUND, RE_SLOT_SYNTAX, S_CLI_NAME, SY_ABORT, SY_INVALID, SY_SKIP} from '#src/core.const.js';
+import {INT_NOT_FOUND, RE_SLOT_SYNTAX, SY_ABORT, SY_INVALID, SY_SKIP} from '#src/core.const.js';
 import {coerce, define, schema} from '#src/util/define.util.js';
-
 import {tie} from '#src/util/function.util.js';
 import {ontoInteger} from '#src/util/number.util.js';
-import {bail, C, fail, flop, kv2k, kv2v, kvs2o, o2kvs, o2vs, obj, pass, prune} from '#src/util/object.util.js';
+import {bail, fail, flop, kv2k, kv2v, kvs2o, o2kvs, o2vs, obj, pass} from '#src/util/object.util.js';
 import {
     isBetween,
     isEnumKey,
@@ -19,8 +18,6 @@ import {
     isTrue,
 } from '#src/util/predicate.util.js';
 import {str, trm} from '#src/util/string.util.js';
-
-export const ontoPreview = $ => [trm($?.subject), trm($?.body)].filter(Boolean).join('\n\n');
 
 const validateSyntax = $ =>
     isNil($) ? pass(RE_SLOT_SYNTAX) : isRegExp($) ? pass($) : fail(`Syntax must be a RegExp, got ${str($)}`);
@@ -240,7 +237,7 @@ const resolveEnumPrompt = async $ => {
 const resolveEnumSlot = async $ => {
     //
 
-    const {E, interactive, name, props, given, prefill, pickOption, interpolate} = $ ?? {};
+    const {E, interactive, name, props, given, prefill, interpolate} = $ ?? {};
     const slot = $?.slot ?? {};
 
     if (isNil(given) && (isEnumKey(props, 'value') || isEnumKey(props, 'key'))) {
@@ -371,16 +368,6 @@ export const rigResolveSlot = define(
     async $ => (isObjectFilled($.slot.enum) ? resolveEnumSlot($) : resolvePatternSlot($)),
 );
 
-const validateMessageConfig = $ => {
-    //
-
-    if (!isObjectFilled($)) return fail('Config must be a non-empty object');
-    if (!isStringFilled($.format)) return fail('Config "format" must be a non-empty string');
-    if (!isObjectFilled($.slots)) return fail('Config "slots" must be a non-empty object');
-
-    return pass($);
-};
-
 const fromGivenOntoSlotProps = (name, given) => {
     const prefix = `${name}.`;
     const entries = o2kvs(given)
@@ -437,304 +424,5 @@ export const rigResolveAllSlots = define(
         }
 
         return pass({slots: kvs2o(rendered), answers: kvs2o(answers)});
-    },
-);
-
-export const rigBuildMessage = define(
-    {
-        name: 'buildMessage',
-        url: import.meta.url,
-        schema: {
-            E: schema({
-                empty: isStringFilled,
-                format: isStringFilled,
-                subject: isStringFilled,
-            }),
-            config: validateMessageConfig,
-            defaults: coerce(obj),
-            force: coerce(isTrue),
-            given: coerce(obj),
-            interactive: coerce(isTrue),
-            interpolate: isFunction,
-            resolveAllSlots: isFunction,
-        },
-    },
-    async ({E, config, defaults, force, given, interactive, interpolate, resolveAllSlots}) => {
-        //
-
-        const {slots, format: template} = config;
-        const rSlots = await resolveAllSlots({defaults, force, given, interactive, slots});
-        if (isFail(rSlots) || SY_ABORT === rSlots.pass) return rSlots;
-        if (isPassNil(rSlots)) return fail(`${E.empty}: Empty outcome from slot resolution`);
-
-        const rSubject = interpolate({template, slots: rSlots.pass.slots});
-        if (isFail(rSubject)) return flop(`${E.format}: Failed to format commit subject`, rSubject);
-
-        const subject = trm(rSubject.pass);
-        if (!subject) return fail(`${E.subject}: Commit subject cannot be empty`);
-
-        const body = trm(rSlots?.pass?.slots?.body);
-        return pass({subject, body, answers: rSlots.pass.answers});
-    },
-);
-
-const formatArg = $ => (/[\s"'\\]/.test($) ? JSON.stringify($) : $);
-const formatGitCommand = $ => `git ${$.map(formatArg).join(' ')}`;
-
-export const rigCommitMessage = define(
-    {
-        name: 'commitMessage',
-        url: import.meta.url,
-        schema: {
-            E: schema({commit: isStringFilled}),
-            attempt: isFunction,
-            write: isFunction,
-            amend: coerce(isTrue),
-            build: coerce(isTrue),
-            dryRun: coerce(isTrue),
-            subject: isStringFilled,
-            body: coerce(trm),
-        },
-    },
-    ({E, attempt, write, amend, build, dryRun, subject, body}) => {
-        //
-
-        const preview = ontoPreview({subject, body});
-
-        if (build) {
-            write({what: `${preview}\n`});
-            return pass(true);
-        }
-
-        const flags = amend ? ['--amend'] : [];
-        const msgArgs = body ? ['-m', subject, '-m', body] : ['-m', subject];
-        const args = ['commit', ...flags, ...msgArgs];
-
-        if (dryRun) {
-            const command = formatGitCommand(args);
-            const what = `\n[${S_CLI_NAME} dry run] ${command}\n\n${preview}\n`;
-            write({what});
-            return pass(true);
-        }
-
-        const rCommit = attempt({stdio: 'inherit', cmd: 'git', args});
-        if (isFail(rCommit)) return flop(`${E.commit}: Git commit failed`, rCommit);
-
-        return pass(true);
-    },
-);
-
-const escapeRegex = $ => str($).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const fromSlotOntoMatcher = $ => {
-    const {interpolate} = $ ?? {};
-
-    const name = str($?.name);
-    const syntax = $?.syntax ?? RE_SLOT_SYNTAX;
-
-    const slot = $?.slot ?? {};
-    const {enum: $enum, pattern, render, optional} = slot;
-
-    if (isObjectFilled($enum)) {
-        const table = kvs2o(
-            o2kvs($enum).map((kv, i) => {
-                const rVal = renderSlotValue({interpolate, render, slots: fromEntryOntoChoice(kv), syntax});
-                return [isFail(rVal) ? str(kv2k(kv)) : rVal.pass, String(i + 1)];
-            }),
-        );
-
-        const alts = o2kvs(table)
-            .map(kv2k)
-            .sort((a, b) => b.length - a.length)
-            .map(escapeRegex)
-            .join('|');
-
-        return {
-            part: optional ? `(?:(?<${name}>${alts}))?` : `(?<${name}>${alts})`,
-            extract: raw => (isEnumKey(table, raw) ? table[raw] : void 1),
-        };
-    }
-
-    // Strip outer ^/$ anchors from slot pattern so it can match as an inner group of `format`
-    const body = isRegExp(pattern) ? pattern.source.replace(/^\^|\$$/g, '') : '.*';
-    const template = str(render);
-    const wrapped = template ? escapeRegex(template).replace(syntax, `(?<${name}>${body})`) : `(?<${name}>${body})`;
-
-    return {
-        part: optional ? `(?:${wrapped})?` : wrapped,
-        extract: raw => (isNotNil(raw) ? raw : void 1),
-    };
-};
-
-const fromHeadOntoSlots = $ => {
-    const {interpolate} = $ ?? {};
-
-    const syntax = $?.syntax ?? RE_SLOT_SYNTAX;
-    const flags = syntax.flags.includes('g') ? syntax.flags : `${syntax.flags}g`;
-    const rx = new RegExp(syntax.source, flags);
-
-    const format = str($?.config?.format);
-    const slots = $?.config?.slots ?? {};
-
-    const state = {cursor: 0, source: '^', extractors: {}};
-
-    for (const match of format.matchAll(rx)) {
-        const [token, name] = match;
-        state.source += escapeRegex(format.slice(state.cursor, match.index));
-        state.cursor = match.index + token.length;
-
-        if (isEnumKey(slots, name) && !isEnumKey(state.extractors, name)) {
-            const built = fromSlotOntoMatcher({interpolate, name, slot: slots[name], syntax});
-            state.source += built.part;
-            state.extractors[name] = built.extract;
-        } else {
-            state.source += escapeRegex(token);
-        }
-    }
-
-    state.source += `${escapeRegex(format.slice(state.cursor))}$`;
-
-    const hit = new RegExp(state.source, 'u').exec(str($?.head));
-    if (!hit?.groups) return {};
-
-    const pairs = [];
-    for (const [name, extract] of o2kvs(state.extractors)) {
-        const val = extract(hit.groups[name]);
-        if (isNotNil(val)) pairs.push([name, val]);
-    }
-
-    return kvs2o(pairs);
-};
-
-export const rigReadLastCommit = define(
-    {
-        name: 'readLastCommit',
-        url: import.meta.url,
-        schema: {
-            E: schema({read: isStringFilled}),
-            attempt: isFunction,
-            config: validateMessageConfig,
-            interpolate: isFunction,
-            syntax: validateSyntax,
-        },
-    },
-    ({E, attempt, config, interpolate, syntax}) => {
-        //
-
-        const rLog = attempt({cmd: 'git', args: ['log', '-1', '--format=%s%x00%b'], encoding: 'utf8'});
-        if (isFail(rLog)) return flop(`${E.read}: Failed to read previous commit`, rLog);
-
-        const [head, body] = str(rLog.pass).split('\0').map(trm);
-
-        return pass({
-            head,
-            body,
-            slots: {
-                ...fromHeadOntoSlots({head, config, interpolate, syntax}),
-                ...prune({body: body && isEnumKey(config.slots, 'body') ? body : prune.SKIP}),
-            },
-        });
-    },
-);
-
-const CONFIRMS = C({
-    '': 'yes',
-    y: 'yes',
-    yes: 'yes',
-    r: 'redo',
-    redo: 'redo',
-    n: 'cancel',
-    no: 'cancel',
-    c: 'cancel',
-    cancel: 'cancel',
-});
-
-export const rigConfirmCommit = define(
-    {
-        name: 'confirmCommit',
-        url: import.meta.url,
-        schema: {
-            E: schema({ask: isStringFilled}),
-            ask: isFunction,
-            write: isFunction,
-            subject: isStringFilled,
-            body: coerce(trm),
-        },
-    },
-    async ({E, ask, write, subject, body}) => {
-        //
-
-        const preview = ontoPreview({subject, body});
-        write({what: `\nCommit message:\n${preview}\n`});
-
-        while (true) {
-            const rAnswer = await ask({prompt: '\nCommit? [Y]es / [r]edo / [c]ancel: '});
-            if (isFail(rAnswer)) return flop(`${E.ask}: Failed to read confirmation`, rAnswer);
-            if (SY_ABORT === rAnswer.pass) return rAnswer;
-
-            const raw = trm(rAnswer.pass);
-            const key = raw.toLowerCase();
-
-            if (!isEnumKey(CONFIRMS, key)) {
-                const what = `Invalid confirmation "${raw}", expected y, r, or c.\n`;
-                write({what});
-                continue;
-            }
-
-            const action = CONFIRMS[key];
-            if (CONFIRMS.cancel === action) {
-                write({what: 'Aborted.\n'});
-                return pass(SY_ABORT);
-            }
-
-            return pass(action);
-        }
-    },
-);
-
-export const rigDraftMessage = define(
-    {
-        name: 'draftMessage',
-        url: import.meta.url,
-        schema: {
-            E: schema({confirm: isStringFilled}),
-            buildMessage: isFunction,
-            confirmCommit: isFunction,
-            config: validateMessageConfig,
-            defaults: coerce(obj),
-            force: coerce(isTrue),
-            given: coerce(obj),
-            interactive: coerce(isTrue),
-            needConfirm: coerce(isTrue),
-        },
-    },
-    async ({E, buildMessage, confirmCommit, config, defaults, force, given, interactive, needConfirm}) => {
-        //
-
-        const state = {defaults, message: null};
-
-        while (!state.message) {
-            const rMessage = await buildMessage({config, defaults: state.defaults, force, given, interactive});
-            if (isFail(rMessage) || SY_ABORT === rMessage.pass) return rMessage;
-
-            if (!needConfirm) {
-                state.message = rMessage.pass;
-                break;
-            }
-
-            const {subject, body, answers} = rMessage.pass;
-            const rConfirm = await confirmCommit({subject, body});
-            if (SY_ABORT === rConfirm.pass) return rConfirm;
-            if (isFail(rConfirm)) return flop(`${E.confirm}: Failed to confirm commit`, rConfirm);
-
-            if (CONFIRMS.redo === rConfirm.pass) {
-                state.defaults = answers;
-                continue;
-            }
-
-            state.message = rMessage.pass;
-        }
-
-        return pass(state.message);
     },
 );

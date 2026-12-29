@@ -19,6 +19,18 @@ describe('function rigNormalizePattern', () => {
     it('exists', () => void assert.equal('function', typeof rigNormalizePattern));
     it('implementation exists', () => void assert.equal('function', typeof rigNormalizePattern.impl));
 
+    it('returns toss outcome if regex syntax is invalid', () => {
+        const res = rigNormalizePattern({pattern: '[unclosed'});
+        assert.equal(Error.isError(res.pass), true);
+        assert.match(res.fail, /normalizePattern E\.pattern: Invalid regex:/);
+    });
+
+    it('returns toss outcome if regex flags are invalid', () => {
+        const res = rigNormalizePattern({pattern: ['^[a-z]+$', 'z']});
+        assert.equal(Error.isError(res.pass), true);
+        assert.match(res.fail, /normalizePattern E\.pattern: Invalid regex:/);
+    });
+
     each(
         [
             // result, options
@@ -47,16 +59,4 @@ describe('function rigNormalizePattern', () => {
         ],
         (result, options) => assert.deepEqual(rigNormalizePattern(options), result),
     );
-
-    it('returns toss outcome if regex syntax is invalid', () => {
-        const res = rigNormalizePattern({pattern: '[unclosed'});
-        assert.equal(Error.isError(res.pass), true);
-        assert.match(res.fail, /normalizePattern E\.pattern: Invalid regex:/);
-    });
-
-    it('returns toss outcome if regex flags are invalid', () => {
-        const res = rigNormalizePattern({pattern: ['^[a-z]+$', 'z']});
-        assert.equal(Error.isError(res.pass), true);
-        assert.match(res.fail, /normalizePattern E\.pattern: Invalid regex:/);
-    });
 });

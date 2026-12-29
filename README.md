@@ -43,6 +43,12 @@ gomit [amend|build] [options] [subject]
 | `amend`    | Read `HEAD`, display the previous commit, prefill editable prompt defaults from it, and run `git commit --amend`. |
 | `build`    | Assemble and print the commit message to `stdout` without invoking `git commit` (useful for scripts or piping).   |
 
+> **Note on `amend` prefill:** `gomit amend` reconstructs slot defaults
+> by matching `HEAD`'s subject line against your active `format` and
+> `slots` rules. If `format` has changed since the previous commit,
+> unmatched slots safely fall back to empty defaults.
+
+
 ### Options
 
 | Flag                  | Description                                                                                 |
@@ -197,7 +203,29 @@ Selecting `1` (`new`), `2` (`rig`), entering `JIRA-42`, and typing
 
 ---
 
-## 6. Basic `.gomit.conf.json` Example
+## 6. Architecture & Testing
+
+`gomit` uses zero runtime dependencies (`node >= 22.0.0`) and splits its
+implementation into two layers under `src/`:
+
+- **`src/util/`** — Pure, zero-contract leaf helpers (`array`, `boolean`,
+  `define`, `function`, `number`, `object`, `predicate`, `string`).
+- **`src/rig/`** — Schema-validated capabilities (`boot`, `cli`, `conf`,
+  `io`, `slot`, `message`, `git`) wired through granular dependency
+  injection in `src/index.js` and returning `{ pass, fail }` envelopes.
+
+Run the built-in test suite and static checks:
+
+```sh
+npm test
+npm run check:node
+npm run check:tsc
+```
+
+
+---
+
+## 7. Basic `.gomit.conf.json` Example
 
 Save this as `.gomit.conf.json` in your repository root (or
 `~/.gomit.conf.json` for global defaults):

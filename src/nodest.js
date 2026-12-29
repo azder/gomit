@@ -12,15 +12,23 @@ export const nodest = $ => {
     const f = $ => ('string' === typeof $ ? $ : inspect($, {depth: null, breakLength: Infinity}));
 
     const each = (...$$) => {
-        const test = $$.pop();
-        const cases = $$.pop();
-        const options = $$.pop();
+        //
 
+        const test = $$.pop();
         if ('function' !== typeof test) throw new TypeError('Bad test function');
+
+        const cases = $$.pop();
         if (!Array.isArray(cases)) throw new TypeError('Bad test cases, array expected');
 
+        const tail = $$.pop();
+        // options
+        const o = ('string' === typeof tail ? {tag: tail} : tail) ?? {};
+
+        const head = $$.pop();
+        // tag
+        const t = String(('string' === typeof head ? head : o?.tag) ?? '').trim();
+
         const w = String(cases.length).length;
-        const t = String(options?.tag ?? '').trim();
 
         for (const [i, row] of cases.entries()) {
             //
@@ -31,10 +39,12 @@ export const nodest = $ => {
             }
 
             const [result, ...args] = row;
-            const tag = t && t + ' ';
-            const name = [n + ': ', tag, f(result), ' <- ', f(args)].join('');
 
-            it(name, options, () => test(...row));
+            const ordinal = n + ': ';
+            const tag = t && t + ' ';
+            const name = [ordinal, tag, f(result), ' <- ', f(args)].join('');
+
+            it(name, o, () => test(...row));
         }
     };
 

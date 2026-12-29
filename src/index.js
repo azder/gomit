@@ -4,17 +4,6 @@ import {SY_ABORT} from '#src/core.const.js';
 import {rigBoot} from '#src/rig/boot.rig.js';
 import {rigAbort} from '#src/rig/cli.rig.js';
 import {
-    rigBuildMessage,
-    rigCommitMessage,
-    rigConfirmCommit,
-    rigDraftMessage,
-    rigInterpolate,
-    rigPickOption,
-    rigReadLastCommit,
-    rigResolveAllSlots,
-    rigResolveSlot,
-} from '#src/rig/commit.rig.js';
-import {
     rigLoadConfig,
     rigNormalizePattern,
     rigNormalizeSlot,
@@ -42,6 +31,9 @@ import PATH from 'node:path';
 import PROC from 'node:process';
 import RL from 'node:readline/promises';
 import UTIL from 'node:util';
+import {rigCommitMessage, rigReadLastCommit} from '#src/rig/git.rig.js';
+import {rigBuildMessage, rigConfirmCommit, rigDraftMessage} from '#src/rig/message.rig.js';
+import {rigInterpolate, rigPickOption, rigResolveAllSlots, rigResolveSlot} from '#src/rig/slot.rig.js';
 
 const wireUp = $ => {
     const c = {...$};
