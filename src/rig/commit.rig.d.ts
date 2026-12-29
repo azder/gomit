@@ -1,6 +1,6 @@
 export const ontoPreview: ($?: { subject?: unknown; body?: unknown } | null) => string;
 
-export namespace interpolate {
+export namespace rigInterpolate {
     export type $ = {
         template: string;
         syntax?: RegExp | null;
@@ -8,31 +8,33 @@ export namespace interpolate {
     };
 }
 
-export const interpolate: gomit.Rig<interpolate.$, string, string>;
+export const rigInterpolate: gomit.Rig<rigInterpolate.$, string, string>;
 
-export namespace pickOption {
+export namespace rigPickOption {
     export type $ = {
-        ask: gomit.AsyncRig<{ prompt?: unknown; prefill?: unknown }, string | symbol>;
-        write: ($: unknown) => unknown;
+        ask: typeof import('./io.rig.js').rigAsk;
+        write: typeof import('./io.rig.js').rigWrite;
         items: gomit.Dict;
         optional?: boolean;
         prefill?: string;
     };
 }
 
-export const pickOption: gomit.AsyncRig<pickOption.$, gomit.Dict<string> | symbol>;
+export const rigPickOption: gomit.AsyncRig<rigPickOption.$, gomit.Dict<string> | symbol>;
 
-export namespace resolveSlot {
+export namespace rigResolveSlot {
     export type $ = {
-        ask: gomit.AsyncRig<{ prompt?: unknown; prefill?: unknown }, string | symbol>;
+        ask: typeof import('./io.rig.js').rigAsk;
         force?: boolean;
         given?: string | null;
+        interpolate: typeof rigInterpolate;
         interactive?: boolean;
         name: string;
+        pickOption: typeof rigPickOption;
         prefill?: string;
         props?: Record<string, string>;
         slot: gomit.Slot;
-        write: ($: unknown) => unknown;
+        write: typeof import('./io.rig.js').rigWrite;
     };
 
     export type Pass = {
@@ -41,17 +43,18 @@ export namespace resolveSlot {
     };
 }
 
-export const resolveSlot: gomit.AsyncRig<resolveSlot.$, resolveSlot.Pass | symbol>;
+export const rigResolveSlot: gomit.AsyncRig<rigResolveSlot.$, rigResolveSlot.Pass | symbol>;
 
 export namespace rigResolveAllSlots {
     export type $ = {
-        ask: gomit.AsyncRig<{ prompt?: unknown; prefill?: unknown }, string | symbol>;
+        ask: typeof import('./io.rig.js').rigAsk;
         defaults?: Record<string, string>;
         force?: boolean;
         given?: Record<string, string>;
         interactive?: boolean;
+        resolveSlot: typeof rigResolveSlot;
         slots: gomit.Dict<gomit.Slot>;
-        write: ($: unknown) => unknown;
+        write: typeof import('./io.rig.js').rigWrite;
     };
 
     export type Pass = {
@@ -69,6 +72,7 @@ export namespace rigBuildMessage {
         force?: boolean;
         given?: Record<string, string>;
         interactive?: boolean;
+        interpolate: typeof rigInterpolate;
         resolveAllSlots: typeof rigResolveAllSlots;
     };
 
@@ -84,7 +88,7 @@ export const rigBuildMessage: gomit.AsyncRig<rigBuildMessage.$, rigBuildMessage.
 export namespace rigCommitMessage {
     export type $ = {
         attempt: typeof import('./io.rig.js').rigAttempt;
-        write: ($: unknown) => unknown;
+        write: typeof import('./io.rig.js').rigWrite;
         amend?: boolean;
         build?: boolean;
         dryRun?: boolean;
@@ -99,6 +103,7 @@ export namespace rigReadLastCommit {
     export type $ = {
         attempt: typeof import('./io.rig.js').rigAttempt;
         config: gomit.Config;
+        interpolate: typeof rigInterpolate;
         syntax?: RegExp | null;
     };
 
@@ -113,8 +118,8 @@ export const rigReadLastCommit: gomit.Rig<rigReadLastCommit.$, rigReadLastCommit
 
 export namespace rigConfirmCommit {
     export type $ = {
-        ask: gomit.AsyncRig<{ prompt?: unknown; prefill?: unknown }, string | symbol>;
-        write: ($: unknown) => unknown;
+        ask: typeof import('./io.rig.js').rigAsk;
+        write: typeof import('./io.rig.js').rigWrite;
         subject: string;
         body?: string;
     };

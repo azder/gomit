@@ -1,11 +1,9 @@
 import {rigCli, S_HELP} from '#src/rig/cli.rig.js';
 import {ontoPreview} from '#src/rig/commit.rig.js';
 import {arr} from '#src/util/array.util.js';
-import {coerce, define} from '#src/util/define.util.js';
+import {coerce, define, schema} from '#src/util/define.util.js';
 import {flop, pass} from '#src/util/object.util.js';
-import {isFail, isFunction} from '#src/util/predicate.util.js';
-
-const url = import.meta.url;
+import {isFail, isFunction, isStringFilled} from '#src/util/predicate.util.js';
 
 const bootCli = $ => {
     const {E, abort, verbose} = $;
@@ -57,8 +55,13 @@ const bootPrev = $ => {
 export const rigBoot = define(
     {
         name: 'boot',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({
+                amend: isStringFilled,
+                cli: isStringFilled,
+                config: isStringFilled,
+            }),
             abort: isFunction,
             argv: coerce(arr),
             loadConfig: isFunction,

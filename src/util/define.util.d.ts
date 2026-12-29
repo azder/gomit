@@ -2,6 +2,10 @@ export const coerce: <F extends (...$$: any[]) => any>(
     $: F,
 ) => (...$$: Parameters<F>) => gomit.Outcome<Awaited<ReturnType<F>>, unknown>;
 
+
+export const schema: <S extends gomit.Dict>(spec: S) => ($?: unknown) => gomit.Outcome<gomit.Dict, string>;
+
+
 export namespace define {
     export type Injected = {
         E: { [key: PropertyKey]: string };

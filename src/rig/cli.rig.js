@@ -1,12 +1,10 @@
 import {INT_NOT_FOUND, S_CLI_NAME, SY_INVALID} from '#src/core.const.js';
 import {arr, first} from '#src/util/array.util.js';
 import {ontoTrit} from '#src/util/boolean.util.js';
-import {coerce, define} from '#src/util/define.util.js';
+import {coerce, define, schema} from '#src/util/define.util.js';
 import {bail, C, fail, kv2k, kv2v, kvs2o, o2kvs, pass, toss} from '#src/util/object.util.js';
-import {isEnumKey, isFail, isFunction, isLogger, isTrue} from '#src/util/predicate.util.js';
+import {isEnumKey, isFail, isFunction, isStringFilled, isTrue} from '#src/util/predicate.util.js';
 import {str, trm} from '#src/util/string.util.js';
-
-const url = import.meta.url;
 
 const SUBCOMMANDS = C({
     amend: {amend: true, build: false},
@@ -79,32 +77,33 @@ Slots:
 export const rigAbort = define(
     {
         name: 'abort',
-        url,
+        url: import.meta.url,
         schema: {
-            L: isLogger,
+            E: schema({unknown: isStringFilled}),
             exit: isFunction,
+            logE: isFunction,
             outcome: isFail,
             verbose: coerce(isTrue),
         },
     },
-    ({E, L, logE, exit, outcome, verbose}) => {
+    ({E, logE, exit, outcome, verbose}) => {
         //
 
         const {pass, fail, stack} = outcome;
         const msg = trm(fail) || `${E.unknown}: Unknown error`;
 
         if (!verbose && SY_INVALID === pass) {
-            L.error(msg);
+            logE(msg);
             exit(1);
             return outcome;
         }
 
-        if (SY_INVALID === pass) L.error(`${msg}\n`);
+        if (SY_INVALID === pass) logE(`${msg}\n`);
 
         const trace = arr(stack).join('\n  <- ') || msg;
         logE(trace);
 
-        if (verbose && Error.isError(pass)) L.error(`\n${pass.stack || pass}`);
+        if (verbose && Error.isError(pass)) logE(`\n${pass.stack || pass}`);
         exit(1);
 
         return outcome;
@@ -114,11 +113,15 @@ export const rigAbort = define(
 export const rigCli = define(
     {
         name: 'cli',
-        url,
-        schema: {
+        url: import.meta.url,
+        schema: schema({
+            E: schema({
+                args: isStringFilled,
+                slot: isStringFilled,
+            }),
             parseArgs: isFunction,
             argv: coerce(arr),
-        },
+        }),
     },
     $ => {
         try {

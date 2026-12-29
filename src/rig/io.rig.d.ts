@@ -1,16 +1,16 @@
-export namespace readFile {
+export namespace rigReadFile {
     export type $ = {
-        L: gomit.Logger;
+        logW: (...args: unknown[]) => unknown;
         readFileSync: typeof import('node:fs').readFileSync;
         filePath: string;
     };
 }
 
-export const readFile: gomit.Rig<readFile.$, string>;
+export const rigReadFile: gomit.Rig<rigReadFile.$, string>;
 
 export namespace rigAttempt {
     export type $ = {
-        L: gomit.Logger;
+        logW: (...args: unknown[]) => unknown;
         execFileSync: typeof import('node:child_process').execFileSync;
         cmd: string;
         args?: string[];
@@ -21,24 +21,23 @@ export namespace rigAttempt {
 
 export const rigAttempt: gomit.Rig<rigAttempt.$, string | Buffer>;
 
-export namespace rigCreateAsk {
+export namespace rigAsk {
     export type $ = {
         createInterface: typeof import('node:readline/promises').createInterface;
         stdin: NodeJS.ReadableStream;
         stdout: NodeJS.WritableStream;
+        prompt?: unknown;
+        prefill?: unknown;
     };
-
-    export type Pass = gomit.AsyncRig<{ prompt?: unknown; prefill?: unknown }, string | symbol>;
 }
 
-export const rigCreateAsk: gomit.Rig<rigCreateAsk.$, rigCreateAsk.Pass>;
+export const rigAsk: gomit.AsyncRig<rigAsk.$, string | symbol>;
 
-export namespace rigCreateWrite {
+export namespace rigWrite {
     export type $ = {
         stdout: NodeJS.WritableStream;
+        what?: unknown;
     };
-
-    export type Pass = ($: unknown) => boolean;
 }
 
-export const rigCreateWrite: gomit.Rig<rigCreateWrite.$, rigCreateWrite.Pass>;
+export const rigWrite: gomit.Rig<rigWrite.$, boolean>;

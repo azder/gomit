@@ -43,3 +43,8 @@ export const isObjectFilled = $ => isObject($) && 0 < Object.keys($).length;
 export const isObjectEmpty = $ => isObject($) && 0 === Object.keys($).length;
 
 export const isBetween = (min, max, $) => Number.isFinite($) && min <= $ && max >= $;
+
+export const isShape = (shape, object) =>
+    isObject(shape) &&
+    isObject(object) &&
+    Object.entries(shape).every(([k, predicate]) => isFunction(predicate) && predicate(object[k]));

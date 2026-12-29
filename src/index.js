@@ -8,13 +8,22 @@ import {
     rigCommitMessage,
     rigConfirmCommit,
     rigDraftMessage,
+    rigInterpolate,
+    rigPickOption,
     rigReadLastCommit,
     rigResolveAllSlots,
+    rigResolveSlot,
 } from '#src/rig/commit.rig.js';
-import {rigLoadConfig, rigNormalizePattern, rigNormalizeSlot} from '#src/rig/conf.rig.js';
-import {rigAsk, rigAttempt, rigWrite} from '#src/rig/io.rig.js';
+import {
+    rigLoadConfig,
+    rigNormalizePattern,
+    rigNormalizeSlot,
+    rigParseJson,
+    rigReadJsonFile,
+} from '#src/rig/conf.rig.js';
+import {rigAsk, rigAttempt, rigReadFile, rigWrite} from '#src/rig/io.rig.js';
 import {arr, first} from '#src/util/array.util.js';
-import {coerce, define} from '#src/util/define.util.js';
+import {coerce, define, schema} from '#src/util/define.util.js';
 import {inject, noop} from '#src/util/function.util.js';
 import {flop, pass} from '#src/util/object.util.js';
 import {
@@ -34,8 +43,6 @@ import PROC from 'node:process';
 import RL from 'node:readline/promises';
 import UTIL from 'node:util';
 
-const url = import.meta.url;
-
 const wireUp = $ => {
     const c = {...$};
     const {error, warn, debug} = $?.L ?? {};
@@ -51,11 +58,17 @@ const wireUp = $ => {
     c.commitMessage = inject(c, rigCommitMessage);
     c.confirmCommit = inject(c, rigConfirmCommit);
     c.draftMessage = inject(c, rigDraftMessage);
+    c.interpolate = inject(c, rigInterpolate);
     c.loadConfig = inject(c, rigLoadConfig);
     c.normalizePattern = inject(c, rigNormalizePattern);
     c.normalizeSlot = inject(c, rigNormalizeSlot);
+    c.parseJson = inject(c, rigParseJson);
+    c.pickOption = inject(c, rigPickOption);
+    c.readFile = inject(c, rigReadFile);
+    c.readJsonFile = inject(c, rigReadJsonFile);
     c.readLastCommit = inject(c, rigReadLastCommit);
     c.resolveAllSlots = inject(c, rigResolveAllSlots);
+    c.resolveSlot = inject(c, rigResolveSlot);
     c.write = inject(c, rigWrite);
 
     return c;
@@ -64,8 +77,9 @@ const wireUp = $ => {
 export const main = define(
     {
         name: 'main',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({message: isStringFilled}),
             L: isLogger,
             argv: coerce(arr),
             createInterface: isFunction,

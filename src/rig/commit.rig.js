@@ -1,6 +1,6 @@
 import {INT_NOT_FOUND, RE_SLOT_SYNTAX, S_CLI_NAME, SY_ABORT, SY_INVALID, SY_SKIP} from '#src/core.const.js';
+import {coerce, define, schema} from '#src/util/define.util.js';
 
-import {coerce, define} from '#src/util/define.util.js';
 import {tie} from '#src/util/function.util.js';
 import {ontoInteger} from '#src/util/number.util.js';
 import {bail, C, fail, flop, kv2k, kv2v, kvs2o, o2kvs, o2vs, obj, pass, prune} from '#src/util/object.util.js';
@@ -20,17 +20,15 @@ import {
 } from '#src/util/predicate.util.js';
 import {str, trm} from '#src/util/string.util.js';
 
-const url = import.meta.url;
-
 export const ontoPreview = $ => [trm($?.subject), trm($?.body)].filter(Boolean).join('\n\n');
 
 const validateSyntax = $ =>
     isNil($) ? pass(RE_SLOT_SYNTAX) : isRegExp($) ? pass($) : fail(`Syntax must be a RegExp, got ${str($)}`);
 
-export const interpolate = define(
+export const rigInterpolate = define(
     {
         name: 'interpolate',
-        url,
+        url: import.meta.url,
         schema: {
             template: isStringFilled,
             syntax: validateSyntax,
@@ -92,11 +90,15 @@ const validateItems = $ => {
     );
 };
 
-export const pickOption = define(
+export const rigPickOption = define(
     {
         name: 'pickOption',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({
+                ask: isStringFilled,
+                choice: isStringFilled,
+            }),
             ask: isFunction,
             write: isFunction,
             items: validateItems,
@@ -133,6 +135,7 @@ export const pickOption = define(
 const renderSlotValue = $ => {
     //
 
+    const {interpolate} = $ ?? {};
     const slots = $?.slots ?? {};
     const template = str($?.render);
     const syntax = $?.syntax;
@@ -172,8 +175,10 @@ const renderSlotOutcome = $ => {
     const rVal = renderSlotValue($);
     if (isFail(rVal)) return rVal;
 
-    const answer = str($?.answer);
-    return pass({rendered: rVal.pass, answer});
+    return pass({
+        rendered: rVal.pass,
+        answer: str($?.answer),
+    });
 };
 
 const resolveEnumGiven = $ => {
@@ -194,17 +199,28 @@ const resolveEnumGiven = $ => {
     const found = INT_NOT_FOUND === foundIndex ? answer : String(foundIndex + 1);
     const choice = matched ? fromEntryOntoChoice(matched) : {key: answer, value: answer};
 
-    return renderSlotOutcome({render: slot.render, slots: {...choice, ...props}, answer: found});
+    return renderSlotOutcome({
+        interpolate: $?.interpolate,
+        render: slot.render,
+        slots: {...choice, ...props},
+        answer: found,
+    });
 };
 
 const resolveEnumPrompt = async $ => {
-    const {E, ask, write, name, props, prefill} = $ ?? {};
+    const {E, ask, write, name, props, prefill, pickOption, interpolate} = $ ?? {};
     const slot = $?.slot ?? {};
 
     write({what: `\nChoose ${name}:\n`});
 
     const items = slot['enum'];
-    const rPicked = await pickOption({ask, write, items: items, optional: slot.optional, prefill});
+    const rPicked = await pickOption({
+        ask,
+        write,
+        items,
+        optional: slot.optional,
+        prefill,
+    });
 
     if (isFail(rPicked)) return flop(`${E.pick}: Failed to pick "${name}"`, rPicked);
     if (SY_SKIP === rPicked.pass) return pass({rendered: slot.fallback, answer: ''});
@@ -213,19 +229,29 @@ const resolveEnumPrompt = async $ => {
     const foundIndex = o2kvs(items).findIndex(kv => kv2k(kv) === rPicked.pass.key);
     const answer = INT_NOT_FOUND === foundIndex ? '' : String(foundIndex + 1);
 
-    return renderSlotOutcome({render: slot.render, slots: {...rPicked.pass, ...props}, answer});
+    return renderSlotOutcome({
+        interpolate,
+        render: slot.render,
+        slots: {...rPicked.pass, ...props},
+        answer,
+    });
 };
 
 const resolveEnumSlot = async $ => {
     //
 
-    const {E, interactive, name, props, given, prefill} = $ ?? {};
+    const {E, interactive, name, props, given, prefill, pickOption, interpolate} = $ ?? {};
     const slot = $?.slot ?? {};
 
     if (isNil(given) && (isEnumKey(props, 'value') || isEnumKey(props, 'key'))) {
         const value = str(props.value ?? props.key);
         const {render} = slot;
-        return renderSlotOutcome({render, slots: {key: value, value, ...props}, answer: ''});
+        return renderSlotOutcome({
+            interpolate,
+            render,
+            slots: {key: value, value, ...props},
+            answer: '',
+        });
     }
 
     if (isNotNil(given)) return resolveEnumGiven({...$, answer: given});
@@ -281,10 +307,15 @@ const resolvePatternSlot = async $ => {
     if (SY_SKIP === value) return pass({rendered: slot.fallback, answer: ''});
 
     const pattern = slot.pattern;
+    const {force, interpolate} = $ ?? {};
 
-    if ($?.force || (isRegExp(pattern) && pattern.test(value))) {
-        const slots = {value, ...($?.props ?? {})};
-        return renderSlotOutcome({render: slot.render, slots, answer: value});
+    if (force || (isRegExp(pattern) && pattern.test(value))) {
+        return renderSlotOutcome({
+            interpolate,
+            render: slot.render,
+            slots: {value, ...($?.props ?? {})},
+            answer: value,
+        });
     }
 
     const {E, name} = $ ?? {};
@@ -311,16 +342,25 @@ const validateNormalizedSlot = $ => {
     return fail('Slot must have a non-empty enum or RegExp pattern');
 };
 
-export const resolveSlot = define(
+export const rigResolveSlot = define(
     {
         name: 'resolveSlot',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({
+                ask: isStringFilled,
+                enum: isStringFilled,
+                missing: isStringFilled,
+                pattern: isStringFilled,
+                pick: isStringFilled,
+            }),
             ask: isFunction,
             force: coerce(isTrue),
             given: $ => pass(isNotNil($) ? trm($) : null),
+            interpolate: isFunction,
             interactive: coerce(isTrue),
             name: isStringFilled,
+            pickOption: isFunction,
             prefill: coerce(trm),
             props: coerce(obj),
             slot: validateNormalizedSlot,
@@ -353,13 +393,18 @@ const fromGivenOntoSlotProps = (name, given) => {
 export const rigResolveAllSlots = define(
     {
         name: 'resolveAllSlots',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({
+                empty: isStringFilled,
+                slot: isStringFilled,
+            }),
             ask: isFunction,
             defaults: coerce(obj),
             force: coerce(isTrue),
             given: coerce(obj),
             interactive: coerce(isTrue),
+            resolveSlot: isFunction,
             slots: isObjectFilled,
             write: isFunction,
         },
@@ -367,7 +412,7 @@ export const rigResolveAllSlots = define(
     async $ => {
         //
 
-        const {E, ask, defaults, force, given: $given, interactive, slots, write} = $;
+        const {E, ask, defaults, force, given: $given, interactive, resolveSlot, slots, write} = $;
         const isGiven = tie(isEnumKey, $given);
         const isDefault = tie(isEnumKey, defaults);
 
@@ -398,17 +443,23 @@ export const rigResolveAllSlots = define(
 export const rigBuildMessage = define(
     {
         name: 'buildMessage',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({
+                empty: isStringFilled,
+                format: isStringFilled,
+                subject: isStringFilled,
+            }),
             config: validateMessageConfig,
             defaults: coerce(obj),
             force: coerce(isTrue),
             given: coerce(obj),
             interactive: coerce(isTrue),
+            interpolate: isFunction,
             resolveAllSlots: isFunction,
         },
     },
-    async ({E, config, defaults, force, given, interactive, resolveAllSlots}) => {
+    async ({E, config, defaults, force, given, interactive, interpolate, resolveAllSlots}) => {
         //
 
         const {slots, format: template} = config;
@@ -433,8 +484,9 @@ const formatGitCommand = $ => `git ${$.map(formatArg).join(' ')}`;
 export const rigCommitMessage = define(
     {
         name: 'commitMessage',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({commit: isStringFilled}),
             attempt: isFunction,
             write: isFunction,
             amend: coerce(isTrue),
@@ -475,15 +527,18 @@ export const rigCommitMessage = define(
 const escapeRegex = $ => str($).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const fromSlotOntoMatcher = $ => {
+    const {interpolate} = $ ?? {};
+
     const name = str($?.name);
-    const slot = $?.slot ?? {};
     const syntax = $?.syntax ?? RE_SLOT_SYNTAX;
+
+    const slot = $?.slot ?? {};
     const {enum: $enum, pattern, render, optional} = slot;
 
     if (isObjectFilled($enum)) {
         const table = kvs2o(
             o2kvs($enum).map((kv, i) => {
-                const rVal = renderSlotValue({render, slots: fromEntryOntoChoice(kv), syntax});
+                const rVal = renderSlotValue({interpolate, render, slots: fromEntryOntoChoice(kv), syntax});
                 return [isFail(rVal) ? str(kv2k(kv)) : rVal.pass, String(i + 1)];
             }),
         );
@@ -512,11 +567,14 @@ const fromSlotOntoMatcher = $ => {
 };
 
 const fromHeadOntoSlots = $ => {
-    const format = str($?.config?.format);
-    const slots = $?.config?.slots ?? {};
+    const {interpolate} = $ ?? {};
+
     const syntax = $?.syntax ?? RE_SLOT_SYNTAX;
     const flags = syntax.flags.includes('g') ? syntax.flags : `${syntax.flags}g`;
     const rx = new RegExp(syntax.source, flags);
+
+    const format = str($?.config?.format);
+    const slots = $?.config?.slots ?? {};
 
     const state = {cursor: 0, source: '^', extractors: {}};
 
@@ -526,7 +584,7 @@ const fromHeadOntoSlots = $ => {
         state.cursor = match.index + token.length;
 
         if (isEnumKey(slots, name) && !isEnumKey(state.extractors, name)) {
-            const built = fromSlotOntoMatcher({name, slot: slots[name], syntax});
+            const built = fromSlotOntoMatcher({interpolate, name, slot: slots[name], syntax});
             state.source += built.part;
             state.extractors[name] = built.extract;
         } else {
@@ -551,14 +609,16 @@ const fromHeadOntoSlots = $ => {
 export const rigReadLastCommit = define(
     {
         name: 'readLastCommit',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({read: isStringFilled}),
             attempt: isFunction,
             config: validateMessageConfig,
+            interpolate: isFunction,
             syntax: validateSyntax,
         },
     },
-    ({E, attempt, config, syntax}) => {
+    ({E, attempt, config, interpolate, syntax}) => {
         //
 
         const rLog = attempt({cmd: 'git', args: ['log', '-1', '--format=%s%x00%b'], encoding: 'utf8'});
@@ -570,7 +630,7 @@ export const rigReadLastCommit = define(
             head,
             body,
             slots: {
-                ...fromHeadOntoSlots({head, config, syntax}),
+                ...fromHeadOntoSlots({head, config, interpolate, syntax}),
                 ...prune({body: body && isEnumKey(config.slots, 'body') ? body : prune.SKIP}),
             },
         });
@@ -592,8 +652,9 @@ const CONFIRMS = C({
 export const rigConfirmCommit = define(
     {
         name: 'confirmCommit',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({ask: isStringFilled}),
             ask: isFunction,
             write: isFunction,
             subject: isStringFilled,
@@ -634,8 +695,9 @@ export const rigConfirmCommit = define(
 export const rigDraftMessage = define(
     {
         name: 'draftMessage',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({confirm: isStringFilled}),
             buildMessage: isFunction,
             confirmCommit: isFunction,
             config: validateMessageConfig,

@@ -1,14 +1,12 @@
 import {DF_CONFIG, S_CONF_FILE} from '#src/core.const.js';
-import {readFile} from '#src/rig/io.rig.js';
 import {first, second} from '#src/util/array.util.js';
-import {define} from '#src/util/define.util.js';
+import {define, schema} from '#src/util/define.util.js';
 import {fail, flop, fromObjectOntoDecommented, kv2k, kv2v, kvs2o, o2kvs, pass, toss} from '#src/util/object.util.js';
 import {
     isArray,
     isEnumKey,
     isFail,
     isFunction,
-    isLogger,
     isNil,
     isNotNil,
     isObject,
@@ -19,14 +17,13 @@ import {
 } from '#src/util/predicate.util.js';
 import {str, trm} from '#src/util/string.util.js';
 
-const url = import.meta.url;
-
-export const parseJson = define(
+export const rigParseJson = define(
     {
         name: 'parseJson',
-        url,
+        url: import.meta.url,
         schema: {
-            L: isLogger,
+            E: schema({parse: isStringFilled}),
+            logW: isFunction,
             raw: isString,
             source: $ => pass(trm($) || '<input>'),
         },
@@ -42,23 +39,29 @@ export const parseJson = define(
     },
 );
 
-export const readJsonFile = define(
+export const rigReadJsonFile = define(
     {
         name: 'readJsonFile',
-        url,
+        url: import.meta.url,
         schema: {
-            L: isLogger,
+            E: schema({
+                parse: isStringFilled,
+                read: isStringFilled,
+            }),
+            logW: isFunction,
+            parseJson: isFunction,
+            readFile: isFunction,
             readFileSync: isFunction,
             filePath: isStringFilled,
         },
     },
     $ => {
-        const {E, L, filePath} = $;
+        const {E, logW, parseJson, readFile, filePath} = $;
 
         const rRaw = readFile($);
         if (isFail(rRaw)) return flop(`${E.read}: Failed to read ${filePath}`, rRaw);
 
-        const rJson = parseJson({L, raw: rRaw.pass, source: filePath});
+        const rJson = parseJson({logW, raw: rRaw.pass, source: filePath});
         if (isPass(rJson)) return rJson;
 
         return flop(`${E.parse}: Failed to parse ${filePath}`, rJson);
@@ -86,9 +89,10 @@ const validatePattern = $ => {
 export const rigNormalizePattern = define(
     {
         name: 'normalizePattern',
-        url,
+        url: import.meta.url,
         schema: {
-            L: isLogger,
+            E: schema({pattern: isStringFilled}),
+            logW: isFunction,
             pattern: validatePattern,
         },
     },
@@ -123,14 +127,15 @@ const validateSlot = $ => {
 export const rigNormalizeSlot = define(
     {
         name: 'normalizeSlot',
-        url,
+        url: import.meta.url,
         schema: {
-            L: isLogger,
+            E: schema({pattern: isStringFilled}),
+            logW: isFunction,
             normalizePattern: isFunction,
             slot: validateSlot,
         },
     },
-    ({E, L, normalizePattern, slot}) => {
+    ({E, logW, normalizePattern, slot}) => {
         const normal = {
             enum: null,
             pattern: null,
@@ -141,7 +146,7 @@ export const rigNormalizeSlot = define(
 
         if (slot.enum) return pass({...normal, enum: slot.enum});
 
-        const rPattern = normalizePattern({L, pattern: slot.pattern});
+        const rPattern = normalizePattern({logW, pattern: slot.pattern});
         if (isFail(rPattern)) return flop(`${E.pattern}: Invalid slot pattern`, rPattern);
 
         return pass({...normal, pattern: rPattern.pass});
@@ -172,9 +177,13 @@ const validateOverrides = $ => {
 export const rigLoadConfig = define(
     {
         name: 'loadConfig',
-        url,
+        url: import.meta.url,
         schema: {
-            L: isLogger,
+            E: schema({
+                load: isStringFilled,
+                schema: isStringFilled,
+            }),
+            logW: isFunction,
             configPath: validateOptionalPath,
             cwd: isStringFilled,
             existsSync: isFunction,
@@ -182,10 +191,11 @@ export const rigLoadConfig = define(
             join: isFunction,
             normalizeSlot: isFunction,
             readFileSync: isFunction,
+            readJsonFile: isFunction,
             overrides: validateOverrides,
         },
     },
-    ({E, L, cwd, homedir, existsSync, readFileSync, normalizeSlot, join, configPath, overrides}) => {
+    ({E, logW, cwd, homedir, existsSync, readFileSync, readJsonFile, normalizeSlot, join, configPath, overrides}) => {
         const localPath = join(cwd, S_CONF_FILE);
         const globalPath = join(homedir, S_CONF_FILE);
 
@@ -197,7 +207,7 @@ export const rigLoadConfig = define(
                 ? globalPath
                 : null;
 
-        const rFile = null === filePath ? pass(DF_CONFIG) : readJsonFile({L, readFileSync, filePath});
+        const rFile = null === filePath ? pass(DF_CONFIG) : readJsonFile({logW, readFileSync, filePath});
         if (isFail(rFile)) return flop(`${E.load}: Failed to load config`, rFile);
 
         const clean = fromObjectOntoDecommented(rFile.pass);
@@ -212,7 +222,7 @@ export const rigLoadConfig = define(
         if (!isStringFilled(merged.format)) return fail(`${E.schema}: Config "format" must be a non-empty string`);
         if (!isObjectFilled(merged.slots)) return fail(`${E.schema}: Config "slots" must be a non-empty object`);
 
-        const normalized = o2kvs(merged.slots).map(entry => [kv2k(entry), normalizeSlot({L, slot: kv2v(entry)})]);
+        const normalized = o2kvs(merged.slots).map(entry => [kv2k(entry), normalizeSlot({logW, slot: kv2v(entry)})]);
 
         const bad = normalized.find(entry => isFail(kv2v(entry)));
         if (bad) return flop(`${E.schema}: Invalid slot "${kv2k(bad)}"`, kv2v(bad));

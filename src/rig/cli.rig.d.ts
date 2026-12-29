@@ -2,8 +2,8 @@ export const S_HELP: string;
 
 export namespace rigAbort {
     export type $ = {
-        L: gomit.Logger;
         exit: (code: number) => void;
+        logE: (...args: unknown[]) => unknown;
         outcome: gomit.Outcome;
         verbose?: boolean;
     };

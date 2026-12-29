@@ -1,49 +1,54 @@
-export namespace parseJson {
+export namespace rigParseJson {
     export type $ = {
-        L: gomit.Logger;
+        logW: (...args: unknown[]) => unknown;
         raw: string;
         source?: string;
     };
 }
 
-export const parseJson: gomit.Rig<parseJson.$, unknown>;
+export const rigParseJson: gomit.Rig<rigParseJson.$, unknown>;
 
-export namespace readJsonFile {
+export namespace rigReadJsonFile {
     export type $ = {
-        L: gomit.Logger;
+        logW: (...args: unknown[]) => unknown;
+        parseJson: typeof rigParseJson;
+        readFile: typeof import('./io.rig.js').rigReadFile;
         readFileSync: typeof import('node:fs').readFileSync;
         filePath: string;
     };
 }
 
-export const readJsonFile: gomit.Rig<readJsonFile.$, unknown>;
+export const rigReadJsonFile: gomit.Rig<rigReadJsonFile.$, unknown>;
 
-export namespace normalizePattern {
+export namespace rigNormalizePattern {
     export type $ = {
-        L: gomit.Logger;
+        logW: (...args: unknown[]) => unknown;
         pattern: gomit.ConfFile.Pattern;
     };
 }
 
-export const normalizePattern: gomit.Rig<normalizePattern.$, RegExp>;
+export const rigNormalizePattern: gomit.Rig<rigNormalizePattern.$, RegExp>;
 
-export namespace normalizeSlot {
+export namespace rigNormalizeSlot {
     export type $ = {
-        L: gomit.Logger;
+        logW: (...args: unknown[]) => unknown;
+        normalizePattern: typeof rigNormalizePattern;
         slot: gomit.ConfFile.Slot;
     };
 }
 
-export const normalizeSlot: gomit.Rig<normalizeSlot.$, gomit.Slot>;
+export const rigNormalizeSlot: gomit.Rig<rigNormalizeSlot.$, gomit.Slot>;
 
 export namespace rigLoadConfig {
     export type $ = {
-        L: gomit.Logger;
+        logW: (...args: unknown[]) => unknown;
         cwd: string;
         homedir: string;
         existsSync: typeof import('node:fs').existsSync;
         readFileSync: typeof import('node:fs').readFileSync;
+        readJsonFile: typeof rigReadJsonFile;
         join: typeof import('node:path').join;
+        normalizeSlot: typeof rigNormalizeSlot;
         configPath?: string | null;
         overrides?: {
             dryRun?: gomit.Trit;

@@ -1,25 +1,17 @@
 import {SY_ABORT} from '#src/core.const.js';
 import {arr} from '#src/util/array.util.js';
-import {coerce, define} from '#src/util/define.util.js';
+import {coerce, define, schema} from '#src/util/define.util.js';
 import {pass, prune, toss} from '#src/util/object.util.js';
-import {
-    isFunction,
-    isLogger,
-    isObjectFilled,
-    isReadable,
-    isStringFilled,
-    isWritable,
-} from '#src/util/predicate.util.js';
+import {isFunction, isObjectFilled, isReadable, isStringFilled, isWritable} from '#src/util/predicate.util.js';
 import {str} from '#src/util/string.util.js';
 
-const url = import.meta.url;
-
-export const readFile = define(
+export const rigReadFile = define(
     {
         name: 'readFile',
-        url,
+        url: import.meta.url,
         schema: {
-            L: isLogger,
+            E: schema({read: isStringFilled}),
+            logW: isFunction,
             readFileSync: isFunction,
             filePath: isStringFilled,
         },
@@ -38,9 +30,10 @@ export const readFile = define(
 export const rigAttempt = define(
     {
         name: 'attempt',
-        url,
+        url: import.meta.url,
         schema: {
-            L: isLogger,
+            E: schema({attempt: isStringFilled}),
+            logW: isFunction,
             execFileSync: isFunction,
             cmd: isStringFilled,
             args: coerce(arr),
@@ -66,8 +59,12 @@ const isAbortError = $ => 'ABORT_ERR' === $?.code || 'AbortError' === $?.name;
 export const rigAsk = define(
     {
         name: 'ask',
-        url,
+        url: import.meta.url,
         schema: {
+            E: schema({
+                io: isStringFilled,
+                question: isStringFilled,
+            }),
             createInterface: isFunction,
             stdin: isReadable,
             stdout: isWritable,
@@ -75,22 +72,27 @@ export const rigAsk = define(
             prefill: coerce(str),
         },
     },
-    async ({E, createInterface, stdin: input, stdout: output, prompt, prefill: what}) => {
+    async ({E, createInterface, stdin: input, stdout: output, prompt, prefill}) => {
         let rl;
         try {
             rl = createInterface({input, output});
-            const pending = rl.question(prompt);
-            if (isStringFilled(what)) rl.write({what});
-            return pass(await pending);
-        } catch (e) {
-            if (isAbortError(e)) {
-                output.write({what: '\n'});
-                return pass(SY_ABORT);
-            }
 
-            return toss(`${E.aborted}: ${e.message}`, e);
-        } finally {
-            rl?.close();
+            try {
+                const pending = rl.question(prompt);
+                if (isStringFilled(prefill)) rl.write(prefill);
+                return pass(await pending);
+            } catch (e) {
+                if (isAbortError(e)) {
+                    output.write('\n');
+                    return pass(SY_ABORT);
+                }
+
+                return toss(`${E.question}: ${e.message}`, e);
+            } finally {
+                rl?.close();
+            }
+        } catch (e) {
+            return toss(`${E.io}: ${e.message}`, e);
         }
     },
 );
@@ -98,9 +100,10 @@ export const rigAsk = define(
 export const rigWrite = define(
     {
         name: 'write',
-        url,
+        url: import.meta.url,
         schema: {
             stdout: isWritable,
+            what: coerce(str),
         },
     },
     ({stdout, what}) => pass(stdout.write(what)),
