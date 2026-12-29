@@ -107,8 +107,8 @@ export const pickOption = define(
     async ({E, ask, write, items, optional, prefill}) => {
         //
 
-        const menu = items.map($ => $.line).join('\n');
-        write(`\n${menu}\n`);
+        const menu = `\n${items.map($ => $.line).join('\n')}\n`;
+        write({what: menu});
 
         const prompt = optional ? 'Select option (Enter to skip): ' : 'Select option: ';
         const rChoice = await ask({prompt, prefill});
@@ -201,7 +201,7 @@ const resolveEnumPrompt = async $ => {
     const {E, ask, write, name, props, prefill} = $ ?? {};
     const slot = $?.slot ?? {};
 
-    write(`\nChoose ${name}:\n`);
+    write({what: `\nChoose ${name}:\n`});
 
     const items = slot['enum'];
     const rPicked = await pickOption({ask, write, items: items, optional: slot.optional, prefill});
@@ -450,7 +450,7 @@ export const rigCommitMessage = define(
         const preview = ontoPreview({subject, body});
 
         if (build) {
-            write(`${preview}\n`);
+            write({what: `${preview}\n`});
             return pass(true);
         }
 
@@ -459,7 +459,9 @@ export const rigCommitMessage = define(
         const args = ['commit', ...flags, ...msgArgs];
 
         if (dryRun) {
-            write(`\n[${S_CLI_NAME} dry run] ${formatGitCommand(args)}\n\n${preview}\n`);
+            const command = formatGitCommand(args);
+            const what = `\n[${S_CLI_NAME} dry run] ${command}\n\n${preview}\n`;
+            write({what});
             return pass(true);
         }
 
@@ -602,7 +604,7 @@ export const rigConfirmCommit = define(
         //
 
         const preview = ontoPreview({subject, body});
-        write(`\nCommit message:\n${preview}\n`);
+        write({what: `\nCommit message:\n${preview}\n`});
 
         while (true) {
             const rAnswer = await ask({prompt: '\nCommit? [Y]es / [r]edo / [c]ancel: '});
@@ -613,13 +615,14 @@ export const rigConfirmCommit = define(
             const key = raw.toLowerCase();
 
             if (!isEnumKey(CONFIRMS, key)) {
-                write(`Invalid confirmation "${raw}", expected y, r, or c.\n`);
+                const what = `Invalid confirmation "${raw}", expected y, r, or c.\n`;
+                write({what});
                 continue;
             }
 
             const action = CONFIRMS[key];
             if (CONFIRMS.cancel === action) {
-                write('Aborted.\n');
+                write({what: 'Aborted.\n'});
                 return pass(SY_ABORT);
             }
 

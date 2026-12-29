@@ -40,6 +40,7 @@
   },
   "files": [
     "README.md",
+    "!src/nodest.js",
     "src/**/*.js",
     "src/**/*.d.ts",
     "!src/**/*.test.js"

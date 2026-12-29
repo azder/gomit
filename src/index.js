@@ -3,17 +3,27 @@
 import {SY_ABORT} from '#src/core.const.js';
 import {rigBoot} from '#src/rig/boot.rig.js';
 import {rigAbort} from '#src/rig/cli.rig.js';
+import {
+    rigBuildMessage,
+    rigCommitMessage,
+    rigConfirmCommit,
+    rigDraftMessage,
+    rigReadLastCommit,
+    rigResolveAllSlots,
+} from '#src/rig/commit.rig.js';
+import {rigLoadConfig, rigNormalizePattern, rigNormalizeSlot} from '#src/rig/conf.rig.js';
+import {rigAsk, rigAttempt, rigWrite} from '#src/rig/io.rig.js';
 import {arr, first} from '#src/util/array.util.js';
 import {coerce, define} from '#src/util/define.util.js';
-import {inject} from '#src/util/function.util.js';
+import {inject, noop} from '#src/util/function.util.js';
 import {flop, pass} from '#src/util/object.util.js';
 import {
     isFail,
     isFunction,
     isLogger,
-    isObject,
     isReadable,
     isStringFilled,
+    isTrue,
     isWritable,
 } from '#src/util/predicate.util.js';
 import CP from 'node:child_process';
@@ -25,6 +35,31 @@ import RL from 'node:readline/promises';
 import UTIL from 'node:util';
 
 const url = import.meta.url;
+
+const wireUp = $ => {
+    const c = {...$};
+    const {error, warn, debug} = $?.L ?? {};
+
+    // preliminary verbosity check before proper parseArgs, so we can have proper logging
+    const v = arr($.argv).some($ => '-v' === $ || '--verbose' === $);
+    c.L = Object.freeze({error, warn, debug: isTrue(v) ? debug : noop});
+
+    c.abort = inject(c, rigAbort);
+    c.ask = inject(c, rigAsk);
+    c.attempt = inject(c, rigAttempt);
+    c.buildMessage = inject(c, rigBuildMessage);
+    c.commitMessage = inject(c, rigCommitMessage);
+    c.confirmCommit = inject(c, rigConfirmCommit);
+    c.draftMessage = inject(c, rigDraftMessage);
+    c.loadConfig = inject(c, rigLoadConfig);
+    c.normalizePattern = inject(c, rigNormalizePattern);
+    c.normalizeSlot = inject(c, rigNormalizeSlot);
+    c.readLastCommit = inject(c, rigReadLastCommit);
+    c.resolveAllSlots = inject(c, rigResolveAllSlots);
+    c.write = inject(c, rigWrite);
+
+    return c;
+};
 
 export const main = define(
     {
@@ -49,42 +84,48 @@ export const main = define(
     async $ => {
         //
 
-        const abort = inject($, rigAbort);
-        const rSession = await rigBoot({...$, abort});
-        if (isFail(rSession)) return rSession;
+        const c = wireUp($) ?? {};
+        const rBoot = await rigBoot(c);
 
-        const session = rSession.pass ?? {};
-        if (session.help) return pass(true);
+        if (isFail(rBoot)) return rBoot;
 
-        const overrides = session.overrides ?? {};
-        const {amend, build, force, interactive, yes} = overrides;
-        const {dryRun, verbose} = session.config ?? {};
-        const {commitMessage, draftMessage} = session.wired ?? {};
+        const boot = rBoot?.pass ?? {};
+        if (boot.help) return pass(true);
 
-        const firstArg = first(overrides.cliArgs);
-        const slots = isObject(overrides.slots) ? overrides?.slots : {};
+        const {amend, build, force, interactive, yes} = boot?.overrides ?? {};
 
-        const rDraftMessage = await draftMessage({
-            config: session.config,
-            defaults: session.prev?.slots,
-            force,
-            given: firstArg ? {subject: firstArg, ...slots} : slots,
+        const dryRun = boot?.config?.dryRun;
+        const slots = boot.overrides?.slots ?? {};
+        const subject = first(boot.overrides?.cliArgs);
+
+        const rDraft = await c.draftMessage({
+            config: boot?.config,
+            defaults: boot?.prev?.slots,
+            force: force,
+            given: subject ? {subject, ...slots} : slots,
             interactive,
             needConfirm: interactive && !build && !dryRun && !yes && !force,
         });
 
-        if (SY_ABORT === rDraftMessage.pass) return rDraftMessage;
+        if (SY_ABORT === rDraft.pass) return rDraft;
 
-        if (isFail(rDraftMessage)) {
+        if (isFail(rDraft)) {
             const {E} = $;
-            const outcome = flop(`${E.message}: Failed to build commit message`, rDraftMessage);
-            abort({verbose, outcome});
-            return outcome;
+            return c.abort({
+                verbose: boot?.config?.verbose,
+                outcome: flop(`${E.message}: Failed to build commit message`, rDraft),
+            });
         }
 
-        const {subject, body} = rDraftMessage.pass;
-        const rCommitMessage = commitMessage({amend, build, dryRun, subject, body});
-        if (isFail(rCommitMessage)) return abort({verbose, outcome: rCommitMessage});
+        const d = rDraft?.pass ?? {};
+
+        const rCommitMessage = c.commitMessage({amend, build, dryRun, subject: d.subject, body: d.body});
+        if (isFail(rCommitMessage)) {
+            return c.abort({
+                verbose: boot?.config?.verbose,
+                outcome: rCommitMessage,
+            });
+        }
 
         return pass(true);
     },

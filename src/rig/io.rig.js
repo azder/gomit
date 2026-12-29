@@ -63,49 +63,45 @@ export const rigAttempt = define(
 
 const isAbortError = $ => 'ABORT_ERR' === $?.code || 'AbortError' === $?.name;
 
-export const rigCreateAsk = define(
+export const rigAsk = define(
     {
-        name: 'createAsk',
+        name: 'ask',
         url,
         schema: {
             createInterface: isFunction,
             stdin: isReadable,
             stdout: isWritable,
+            prompt: coerce(str),
+            prefill: coerce(str),
         },
     },
-    ({E, createInterface, stdin: input, stdout: output}) =>
-        async $ => {
-            const prompt = str($?.prompt);
-            const prefill = str($?.prefill);
-
-            let rl;
-            try {
-                rl = createInterface({input, output});
-                const pending = rl.question(prompt);
-                if (isStringFilled(prefill)) rl.write(prefill);
-                return pass(await pending);
-            } catch (e) {
-                if (isAbortError(e)) {
-                    output.write('\n');
-                    return pass(SY_ABORT);
-                }
-
-                return toss(`${E.aborted}: ${e.message}`, e);
-            } finally {
-                rl?.close();
+    async ({E, createInterface, stdin: input, stdout: output, prompt, prefill: what}) => {
+        let rl;
+        try {
+            rl = createInterface({input, output});
+            const pending = rl.question(prompt);
+            if (isStringFilled(what)) rl.write({what});
+            return pass(await pending);
+        } catch (e) {
+            if (isAbortError(e)) {
+                output.write({what: '\n'});
+                return pass(SY_ABORT);
             }
-        },
+
+            return toss(`${E.aborted}: ${e.message}`, e);
+        } finally {
+            rl?.close();
+        }
+    },
 );
 
-export const rigCreateWrite = define(
+export const rigWrite = define(
     {
-        name: 'createWrite',
+        name: 'write',
         url,
         schema: {
             stdout: isWritable,
         },
     },
-    ({stdout}) =>
-        $ =>
-            stdout.write(str($)),
+    ({stdout, what}) => pass(stdout.write(what)),
 );

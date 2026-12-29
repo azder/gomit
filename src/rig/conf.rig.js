@@ -1,8 +1,8 @@
+import {DF_CONFIG, S_CONF_FILE} from '#src/core.const.js';
 import {readFile} from '#src/rig/io.rig.js';
 import {first, second} from '#src/util/array.util.js';
-import {DF_CONFIG, S_CONF_FILE} from '#src/core.const.js';
 import {define} from '#src/util/define.util.js';
-import {fail, flop, kvs2o, kv2k, kv2v, fromObjectOntoDecommented, o2kvs, pass, toss} from '#src/util/object.util.js';
+import {fail, flop, fromObjectOntoDecommented, kv2k, kv2v, kvs2o, o2kvs, pass, toss} from '#src/util/object.util.js';
 import {
     isArray,
     isEnumKey,
@@ -83,8 +83,7 @@ const validatePattern = $ => {
     return pass([source, '']);
 };
 
-// TODO: remove if unused, but make sure tests are refactored for some other function
-export const normalizePattern = define(
+export const rigNormalizePattern = define(
     {
         name: 'normalizePattern',
         url,
@@ -121,16 +120,17 @@ const validateSlot = $ => {
     return pass({...$, pattern: rPattern.pass});
 };
 
-export const normalizeSlot = define(
+export const rigNormalizeSlot = define(
     {
         name: 'normalizeSlot',
         url,
         schema: {
             L: isLogger,
+            normalizePattern: isFunction,
             slot: validateSlot,
         },
     },
-    ({E, L, slot}) => {
+    ({E, L, normalizePattern, slot}) => {
         const normal = {
             enum: null,
             pattern: null,
@@ -175,16 +175,17 @@ export const rigLoadConfig = define(
         url,
         schema: {
             L: isLogger,
-            cwd: isStringFilled,
-            homedir: isStringFilled,
-            existsSync: isFunction,
-            readFileSync: isFunction,
-            join: isFunction,
             configPath: validateOptionalPath,
+            cwd: isStringFilled,
+            existsSync: isFunction,
+            homedir: isStringFilled,
+            join: isFunction,
+            normalizeSlot: isFunction,
+            readFileSync: isFunction,
             overrides: validateOverrides,
         },
     },
-    ({E, L, cwd, homedir, existsSync, readFileSync, join, configPath, overrides}) => {
+    ({E, L, cwd, homedir, existsSync, readFileSync, normalizeSlot, join, configPath, overrides}) => {
         const localPath = join(cwd, S_CONF_FILE);
         const globalPath = join(homedir, S_CONF_FILE);
 

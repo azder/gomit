@@ -11,30 +11,35 @@ export const tie = ($, ...$$) => {
     if ('function' === typeof $) return $.bind(null, ...$$);
 
     const e = new TypeError(tie.name + ': invalid function');
-    return void console.error('<oops>', $, ...$$, e);
+    return void console.error('<tie>', $, ...$$, e);
 };
 
 export const inject = (...$$) => {
     //
 
-    const fn = $$?.[1];
+    const fn = $$[1];
 
     if ('function' !== typeof fn) {
         const e = new TypeError(inject.name + ': invalid function');
-        return void console.error('<oops>', ...$$, e);
+        return void console.error('<inject>', ...$$, e);
     }
 
-    const fallback = obj($$?.[0]);
+    let fallback;
+    try {
+        fallback = obj($$[0]);
+    } catch (e) {
+        return void console.error('<inject>', ...$$, e);
+    }
 
-    return ($, ...$$) => {
+    return (...$$) => {
         let arg;
         try {
-            arg = {...fallback, ...obj($)};
+            arg = {...fallback, ...obj($$[0])};
         } catch (e) {
-            console.error('<oops>', ...$$, e);
+            console.error('<inject>', ...$$, e);
         }
 
-        return arg ? fn(arg, ...$$) : fn($, ...$$);
+        return arg ? fn(arg, ...$$) : fn(...$$);
     };
 };
 
