@@ -1,7 +1,7 @@
 import {nodest} from '#src/nodest.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigAsk} from './io.rig.js';
+import {rigAsk} from '#src/rig/io.rig.js';
 
 const {noop, each} = nodest();
 

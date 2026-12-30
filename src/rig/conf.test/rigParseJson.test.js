@@ -1,7 +1,7 @@
 import {nodest} from '#src/nodest.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigParseJson} from './conf.rig.js';
+import {rigParseJson} from '#src/rig/conf.rig.js';
 
 const {each} = nodest();
 

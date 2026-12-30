@@ -162,9 +162,10 @@ Each item is exposed as `{{value}}` in `render`:
 ### B. Pattern Slots (`pattern`)
 
 Use a `pattern` slot for free-form text validated against a regular
-expression.
+expression. A pattern value can be a regex string (`"^.{1,72}$"`) or a
+`[source, flags]` tuple (`["^[a-z]+-[0-9]+$", "i"]`):
 
-- **Full object form:**
+- **Full object form** (when adding `optional`, `render`, or `fallback`):
     ```json
     "ticket": {
       "pattern": ["^[a-z]+-[0-9]+$", "i"],
@@ -172,16 +173,14 @@ expression.
       "render": " [{{value}}]"
     }
     ```
-- **Regex string shorthand** (equivalent to
-  `{ "pattern": "^.{1,72}$" }`):
+- **Slot shorthand** (equivalent to `{ "pattern": ... }` with default modifiers):
     ```json
     "subject": "^.{1,72}$"
     ```
-- **Tuple shorthand `[source, flags]`** (equivalent to
-  `{ "pattern": ["^.{1,72}$", "u"] }`):
     ```json
     "subject": ["^.{1,72}$", "u"]
     ```
+
 
 ### C. Slot Modifiers (`optional`, `render`, `fallback`)
 
