@@ -1,19 +1,18 @@
 import {nodest} from '#src/nodest.js';
+import {rigNormalizePattern} from '#src/rig/conf.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigNormalizePattern} from '#src/rig/conf.rig.js';
 
-const {each} = nodest();
+const {each, MT} = nodest();
 
-const P = $ => ({pass: $, fail: null});
+const EA = 'define.util.js define E.args: normalizePattern: pattern:';
 
-const E_ARGS = 'define.util.js define E.args: normalizePattern: pattern:';
-const F_SRC = Object.freeze({pass: null, fail: `${E_ARGS} Pattern source must be a non-empty string`});
+const F_SRC = Object.freeze({pass: null, fail: `${EA} Pattern source must be a non-empty string`});
+const F_FLAGS = Object.freeze({pass: null, fail: `${EA} Pattern flags must be a string`});
 const F_TYPE = Object.freeze({
     pass: null,
-    fail: `${E_ARGS} Pattern must be a non-empty string or [source, flags] tuple`,
+    fail: `${EA} Pattern must be a non-empty string or [source, flags] tuple`,
 });
-const F_FLAGS = Object.freeze({pass: null, fail: `${E_ARGS} Pattern flags must be a string`});
 
 describe('function rigNormalizePattern', () => {
     it('exists', () => void assert.equal('function', typeof rigNormalizePattern));
@@ -32,15 +31,23 @@ describe('function rigNormalizePattern', () => {
     });
 
     each(
+        'normalizes valid string and tuple patterns into RegExp instances',
         [
-            // result, options
-            [P(/^.{1,72}$/), {pattern: '^.{1,72}$'}],
-            [P(/^[a-z]+$/), {pattern: ['^[a-z]+$']}],
-            [P(/^[a-z]+$/), {pattern: ['^[a-z]+$', null]}],
-            [P(/^[a-z]+$/), {pattern: ['^[a-z]+$', void 1]}],
-            [P(/^[a-z]+-[0-9]+$/iu), {pattern: ['^[a-z]+-[0-9]+$', 'iu']}],
+            [{fail: null, pass: /^.{1,72}$/}, {pattern: '^.{1,72}$'}],
+            [{fail: null, pass: /^[a-z]+$/}, {pattern: ['^[a-z]+$']}],
+            [{fail: null, pass: /^[a-z]+$/}, {pattern: ['^[a-z]+$', null]}],
+            [{fail: null, pass: /^[a-z]+$/}, {pattern: ['^[a-z]+$', void 1]}],
+            [{fail: null, pass: /^[a-z]+$/}, {pattern: ['^[a-z]+$', '']}],
+            [{fail: null, pass: /^[a-z]+$/}, {pattern: ['^[a-z]+$', '   ']}],
+            [{fail: null, pass: /^[a-z]+-[0-9]+$/iu}, {pattern: ['^[a-z]+-[0-9]+$', 'iu']}],
+        ],
+        (result, options) => assert.deepEqual(rigNormalizePattern(options), result),
+    );
 
-            [F_SRC, {pattern: []}],
+    each(
+        'fails schema validation on invalid pattern source, type, or flags',
+        [
+            [F_SRC, {pattern: MT.array}],
             [F_SRC, {pattern: ['']}],
             [F_SRC, {pattern: ['   ']}],
             [F_SRC, {pattern: [123]}],
@@ -50,13 +57,15 @@ describe('function rigNormalizePattern', () => {
             [F_TYPE, {pattern: null}],
             [F_TYPE, {pattern: void 1}],
             [F_TYPE, {pattern: 123}],
-            [F_TYPE, {pattern: {}}],
+            [F_TYPE, {pattern: MT.object}],
 
-            [F_FLAGS, {pattern: ['^[a-z]+$', '']}],
-            [F_FLAGS, {pattern: ['^[a-z]+$', '   ']}],
             [F_FLAGS, {pattern: ['^[a-z]+$', 123]}],
-            [F_FLAGS, {pattern: ['^[a-z]+$', {}]}],
+            [F_FLAGS, {pattern: ['^[a-z]+$', MT.object]}],
         ],
-        (result, options) => assert.deepEqual(rigNormalizePattern(options), result),
+        (result, options) => {
+            const actual = rigNormalizePattern(options);
+            assert.equal(actual.pass, result.pass);
+            assert.equal(actual.fail.endsWith(result.fail), true);
+        },
     );
 });

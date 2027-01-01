@@ -1,14 +1,14 @@
 import {nodest} from '#src/nodest.js';
+import {rigAsk} from '#src/rig/io.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigAsk} from '#src/rig/io.rig.js';
 
-const {noop, each} = nodest();
+const {noop, spy, each, MT} = nodest();
+
+const EA = 'define.util.js define E.args: ask:';
 
 const SY_ABORT = Symbol.for('gomit:abort');
-const E_ARGS = 'define.util.js define E.args: ask:';
-
-const stdin = Object.freeze({read: noop, on: noop});
+const STDIN = Object.freeze({read: noop, on: noop});
 
 describe('function rigAsk', () => {
     it('exists', () => void assert.equal(typeof rigAsk, 'function'));
@@ -16,10 +16,9 @@ describe('function rigAsk', () => {
 
     it('returns toss outcome with Error if createInterface throws', async () => {
         const boom = new Error('tty unavailable');
-        const stdout = {write: noop, end: noop};
         const actual = await rigAsk({
-            stdin,
-            stdout,
+            stdin: STDIN,
+            stdout: {write: noop, end: noop},
             createInterface: () => {
                 throw boom;
             },
@@ -31,105 +30,110 @@ describe('function rigAsk', () => {
 
     it('returns toss outcome with Error and closes rl if question rejects with non-abort error', async () => {
         const boom = new Error('stream closed');
-        const seen = [];
-        const stdout = {write: noop, end: noop};
+        const close = spy();
         const actual = await rigAsk({
-            stdin,
-            stdout,
+            stdin: STDIN,
+            stdout: {write: noop, end: noop},
             prompt: 'Subject: ',
             createInterface: () => ({
                 question: async () => {
                     throw boom;
                 },
                 write: noop,
-                close: () => seen.push('closed'),
+                close: close.mk,
             }),
         });
 
         assert.equal(actual.pass, boom);
         assert.match(actual.fail, /io\.rig\.js ask E\.question: stream closed/);
-        assert.deepEqual(seen, ['closed']);
+        assert.equal(close.ut.numCalls, 1);
     });
 
     each(
         'fails schema validation on missing createInterface, stdin, or stdout',
         [
             [
-                {pass: null, fail: `${E_ARGS} createInterface`},
-                {stdin, stdout: {write: noop, end: noop}},
+                {pass: null, fail: `${EA} createInterface`},
+                {stdin: STDIN, stdout: {write: noop, end: noop}},
             ],
             [
-                {pass: null, fail: `${E_ARGS} stdin`},
+                {pass: null, fail: `${EA} stdin`},
                 {createInterface: noop, stdin: null, stdout: {write: noop, end: noop}},
             ],
             [
-                {pass: null, fail: `${E_ARGS} stdout`},
-                {createInterface: noop, stdin, stdout: null},
+                {pass: null, fail: `${EA} stdout`},
+                {createInterface: noop, stdin: STDIN, stdout: null},
             ],
         ],
-        (expected, options) => assert.deepEqual(rigAsk(options), expected),
+        (result, options) => {
+            const actual = rigAsk(options);
+            assert.equal(actual.pass, result.pass);
+            assert.equal(actual.fail.endsWith(result.fail), true);
+        },
     );
 
     each(
         'writes newline and returns SY_ABORT if question rejects with AbortError',
         [
-            [{fail: null, pass: SY_ABORT}, Object.assign(new Error('aborted'), {code: 'ABORT_ERR'})],
-            [{fail: null, pass: SY_ABORT}, Object.assign(new Error('aborted'), {name: 'AbortError'})],
+            [
+                {fail: null, pass: SY_ABORT},
+                {prompt: 'Enter: '},
+                {err: Object.assign(new Error('aborted'), {code: 'ABORT_ERR'})},
+            ],
+            [
+                {fail: null, pass: SY_ABORT},
+                {prompt: 'Enter: '},
+                {err: Object.assign(new Error('aborted'), {name: 'AbortError'})},
+            ],
         ],
-        async (expected, err) => {
-            const out = [];
-            const stdout = {write: $ => Boolean(out.push($)), end: noop};
+        async (expected, options, context) => {
+            const write = spy();
+            const close = spy();
             const actual = await rigAsk({
-                stdin,
-                stdout,
-                prompt: 'Enter: ',
+                ...options,
+                stdin: STDIN,
+                stdout: {write: write.mk, end: noop},
                 createInterface: () => ({
                     question: async () => {
-                        throw err;
+                        throw context.err;
                     },
                     write: noop,
-                    close: noop,
+                    close: close.mk,
                 }),
             });
 
             assert.deepEqual(actual, expected);
-            assert.deepEqual(out, ['\n']);
+            assert.deepEqual(write.ut.all.opts, ['\n']);
+            assert.equal(close.ut.numCalls, 1);
         },
     );
 
     each(
         'resolves user input and prefills readline buffer when provided',
         [
-            [{fail: null, pass: 'typed answer'}, {prompt: 'Enter: '}],
-            [
-                {fail: null, pass: 'edited'},
-                {prompt: 'Subject: ', prefill: 'initial'},
-            ],
+            [{fail: null, pass: 'typed answer'}, {prompt: 'Enter: '}, {prefills: MT.array}],
+            [{fail: null, pass: 'edited'}, {prompt: 'Subject: ', prefill: 'initial'}, {prefills: ['initial']}],
         ],
-        async (expected, options) => {
-            const seen = {prompts: [], prefills: [], closed: false};
-            const stdout = {write: noop, end: noop};
+        async (expected, options, context) => {
+            const question = spy(async () => expected.pass);
+            const write = spy();
+            const close = spy();
 
             const actual = await rigAsk({
                 ...options,
-                stdin,
-                stdout,
+                stdin: STDIN,
+                stdout: {write: noop, end: noop},
                 createInterface: () => ({
-                    question: async prompt => {
-                        seen.prompts.push(prompt);
-                        return expected.pass;
-                    },
-                    write: $ => seen.prefills.push($),
-                    close: () => {
-                        seen.closed = true;
-                    },
+                    question: question.mk,
+                    write: write.mk,
+                    close: close.mk,
                 }),
             });
 
             assert.deepEqual(actual, expected);
-            assert.deepEqual(seen.prompts, [options.prompt]);
-            assert.deepEqual(seen.prefills, options.prefill ? [options.prefill] : []);
-            assert.equal(seen.closed, true);
+            assert.deepEqual(question.ut.all.opts, [options.prompt]);
+            assert.deepEqual(write.ut.all.opts, context.prefills);
+            assert.equal(close.ut.numCalls, 1);
         },
     );
 });

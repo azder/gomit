@@ -1,9 +1,11 @@
 import {nodest} from '#src/nodest.js';
+import {rigInterpolate} from '#src/rig/slot.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigInterpolate} from '#src/rig/slot.rig.js';
 
-const {each} = nodest();
+const {each, MT} = nodest();
+
+const EA = 'define.util.js define E.args: interpolate:';
 
 describe('function rigInterpolate', () => {
     it('exists', () => void assert.equal(typeof rigInterpolate, 'function'));
@@ -40,21 +42,22 @@ describe('function rigInterpolate', () => {
         'fails schema validation on invalid template, syntax, or slots',
         [
             [
-                {pass: null, fail: 'define.util.js define E.args: interpolate: template'},
+                {pass: null, fail: `${EA} template`},
                 {template: '   ', slots: {a: '1'}},
             ],
             [
-                {pass: null, fail: 'define.util.js define E.args: interpolate: slots'},
-                {template: '{{a}}', slots: {}},
+                {pass: null, fail: `${EA} slots`},
+                {template: '{{a}}', slots: MT.object},
             ],
             [
-                {
-                    pass: null,
-                    fail: 'define.util.js define E.args: interpolate: syntax: Syntax must be a RegExp, got bad',
-                },
+                {pass: null, fail: `${EA} syntax: Syntax must be a RegExp, got bad`},
                 {template: '{{a}}', syntax: 'bad', slots: {a: '1'}},
             ],
         ],
-        (expected, options) => assert.deepEqual(rigInterpolate(options), expected),
+        (result, options) => {
+            const actual = rigInterpolate(options);
+            assert.equal(actual.pass, result.pass);
+            assert.equal(actual.fail.endsWith(result.fail), true);
+        },
     );
 });

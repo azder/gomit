@@ -1,22 +1,22 @@
 import {nodest} from '#src/nodest.js';
+import {rigCli} from '#src/rig/cli.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigCli} from '#src/rig/cli.rig.js';
 
-const {each} = nodest();
+const {each, MT} = nodest();
 
 const SY_INVALID = Symbol.for('gomit:invalid');
 
 const D = Object.freeze({
     amend: false,
     build: false,
-    cliArgs: [],
+    cliArgs: MT.array,
     config: null,
     dryRun: void 1,
     force: false,
     help: false,
     interactive: true,
-    slots: {},
+    slots: MT.object,
     verbose: void 1,
     yes: false,
 });
@@ -39,34 +39,60 @@ describe('function rigCli', () => {
     each(
         'maps parsed values and positionals into normalized CLI overrides',
         [
-            [{fail: null, pass: {...D}}, () => ({values: {}, positionals: []})],
-            [{fail: null, pass: {...D, cliArgs: ['fix bug']}}, () => ({values: {}, positionals: ['fix bug']})],
-            [{fail: null, pass: {...D, amend: true}}, () => ({values: {}, positionals: ['amend']})],
+            [{fail: null, pass: {...D}}, {parseArgs: () => ({values: MT.object, positionals: MT.array})}],
+            [
+                {fail: null, pass: {...D, cliArgs: ['fix bug']}},
+                {parseArgs: () => ({values: MT.object, positionals: ['fix bug']})},
+            ],
+            [{fail: null, pass: {...D, amend: true}}, {parseArgs: () => ({values: MT.object, positionals: ['amend']})}],
             [
                 {fail: null, pass: {...D, amend: true, cliArgs: ['extra']}},
-                () => ({values: {}, positionals: ['amend', 'extra']}),
+                {parseArgs: () => ({values: MT.object, positionals: ['amend', 'extra']})},
             ],
-            [{fail: null, pass: {...D, build: true, interactive: false}}, () => ({values: {}, positionals: ['build']})],
+            [
+                {fail: null, pass: {...D, build: true, interactive: false}},
+                {parseArgs: () => ({values: MT.object, positionals: ['build']})},
+            ],
             [
                 {fail: null, pass: {...D, build: true, interactive: true}},
-                () => ({values: {interactive: true}, positionals: ['build']}),
+                {parseArgs: () => ({values: {interactive: true}, positionals: ['build']})},
             ],
-            [{fail: null, pass: {...D, interactive: false}}, () => ({values: {interactive: false}, positionals: []})],
-            [{fail: null, pass: {...D, dryRun: true}}, () => ({values: {'dry-run': true}, positionals: []})],
-            [{fail: null, pass: {...D, dryRun: false}}, () => ({values: {'dry-run': false}, positionals: []})],
-            [{fail: null, pass: {...D, verbose: true}}, () => ({values: {verbose: true}, positionals: []})],
-            [{fail: null, pass: {...D, verbose: false}}, () => ({values: {verbose: false}, positionals: []})],
-            [{fail: null, pass: {...D, yes: true}}, () => ({values: {yes: true}, positionals: []})],
+            [
+                {fail: null, pass: {...D, interactive: false}},
+                {parseArgs: () => ({values: {interactive: false}, positionals: MT.array})},
+            ],
+            [
+                {fail: null, pass: {...D, dryRun: true}},
+                {parseArgs: () => ({values: {'dry-run': true}, positionals: MT.array})},
+            ],
+            [
+                {fail: null, pass: {...D, dryRun: false}},
+                {parseArgs: () => ({values: {'dry-run': false}, positionals: MT.array})},
+            ],
+            [
+                {fail: null, pass: {...D, verbose: true}},
+                {parseArgs: () => ({values: {verbose: true}, positionals: MT.array})},
+            ],
+            [
+                {fail: null, pass: {...D, verbose: false}},
+                {parseArgs: () => ({values: {verbose: false}, positionals: MT.array})},
+            ],
+            [{fail: null, pass: {...D, yes: true}}, {parseArgs: () => ({values: {yes: true}, positionals: MT.array})}],
             [
                 {fail: null, pass: {...D, force: true, help: true, config: 'custom.json'}},
-                () => ({values: {force: true, help: true, config: '  custom.json  '}, positionals: []}),
+                {
+                    parseArgs: () => ({
+                        values: {force: true, help: true, config: '  custom.json  '},
+                        positionals: MT.array,
+                    }),
+                },
             ],
             [
                 {fail: null, pass: {...D, slots: {tag: 'new', 'tag.emoji': '✨'}}},
-                () => ({values: {slot: ['tag=new', 'tag.emoji=✨']}, positionals: []}),
+                {parseArgs: () => ({values: {slot: ['tag=new', 'tag.emoji=✨']}, positionals: MT.array})},
             ],
         ],
-        (expected, parseArgs) => assert.deepEqual(rigCli({parseArgs}), expected),
+        (expected, options) => assert.deepEqual(rigCli(options), expected),
     );
 
     each(
@@ -77,25 +103,29 @@ describe('function rigCli', () => {
                     pass: SY_INVALID,
                     fail: 'Invalid slot argument "missing-equals", expected <name>=<value>',
                 },
-                () => ({values: {slot: ['missing-equals']}, positionals: []}),
+                {parseArgs: () => ({values: {slot: ['missing-equals']}, positionals: MT.array})},
             ],
             [
                 {
                     pass: SY_INVALID,
                     fail: 'Invalid slot argument "=value", expected <name>=<value>',
                 },
-                () => ({values: {slot: ['=value']}, positionals: []}),
+                {parseArgs: () => ({values: {slot: ['=value']}, positionals: MT.array})},
             ],
             [
                 {
                     pass: SY_INVALID,
                     fail: "Unknown option '--bad'",
                 },
-                () => {
-                    throw Object.assign(new Error("Unknown option '--bad'"), {code: 'ERR_PARSE_ARGS_UNKNOWN_OPTION'});
+                {
+                    parseArgs: () => {
+                        throw Object.assign(new Error("Unknown option '--bad'"), {
+                            code: 'ERR_PARSE_ARGS_UNKNOWN_OPTION',
+                        });
+                    },
                 },
             ],
         ],
-        (expected, parseArgs) => assert.partialDeepStrictEqual(rigCli({parseArgs}), expected),
+        (expected, options) => assert.partialDeepStrictEqual(rigCli(options), expected),
     );
 });

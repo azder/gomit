@@ -6,45 +6,63 @@ import {join} from 'node:path/posix';
 
 const OUT = 'dist/collected.prompt.txt';
 
+// Define priority tiers: earlier groups always appear first in the output.
+// Files within each group are sorted alphabetically.
 const GLOBS = Object.freeze([
-    //
+    // 1. Entry points & high-level overview
+    ['README.md', 'docs/**/*'],
 
-    'README.md',
-    'docs/**/*',
-    'ver.json',
-    'package.json',
-    '.gomit.conf.json',
-    'jsconfig.json',
-    'tsconfig.json',
-    'src/**/*.d.ts',
-    'src/**/*.{js,mjs}',
+    // 2. Project metadata & configs
+    ['ver.json', 'package.json', '.gomit.conf.json', 'jsconfig.json', 'tsconfig.json'],
 
-    //
+    // 3. Type definitions
+    ['src/**/*.d.ts'],
+
+    // 4. Core implementation
+    ['src/**/*.{js,mjs}'],
 ]);
 
-const collect = () =>
-    globSync(GLOBS, {withFileTypes: true})
-        .filter($ => $.isFile())
-        .map($ => join($.parentPath.replaceAll('\\', '/'), $.name));
+const collectFileNames = () => {
+    const orderedFiles = new Set();
+
+    for (const group of GLOBS) {
+        const groupMatches = group
+            .flatMap(pattern =>
+                globSync(pattern, {
+                    withFileTypes: true,
+                    exclude: ['**/node_modules/**', '**/.git/**'],
+                }),
+            )
+            .filter(entry => entry.isFile())
+            .map(entry => join(entry.parentPath.replaceAll('\\', '/'), entry.name))
+            .sort((a, b) => a.localeCompare(b));
+
+        for (const file of groupMatches) {
+            orderedFiles.add(file);
+        }
+    }
+
+    return [...orderedFiles];
+};
 
 const NOW = new Date().toISOString();
-const HEADER = ' '.repeat(4) + '// file:';
-const NL = '\n';
-const FOOTER = ' '.repeat(4) + '// done:';
+const HEADER = '    // file: ';
+const FOOTER = '    // done: ';
 
-const formatEntry = $ => {
-    console.log($);
-    const contents = readFileSync($, 'utf8').trimEnd();
-    const name = `${$} @ ${NOW}`;
-    return HEADER + name + NL + contents + NL + FOOTER + name + NL;
+const formatEntry = filePath => {
+    console.log(filePath);
+    const contents = readFileSync(filePath, 'utf8').trimEnd();
+    const label = `${filePath} @ ${NOW}`;
+    return `${HEADER}${label}\n${contents}\n${FOOTER}${label}\n`;
 };
 
 const main = () => {
-    const files = collect();
+    const files = collectFileNames();
     const output = `${files.map(formatEntry).join('\n\n')}\n`;
 
     mkdirSync(dirname(OUT), {recursive: true});
     writeFileSync(OUT, output, 'utf8');
+    console.log(`\nCollected ${files.length} files -> ${OUT}`);
 };
 
 main();

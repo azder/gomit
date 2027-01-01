@@ -40,7 +40,7 @@
 
     "area": {
       "#enum": "Core software layers",
-      "enum": ["util", "rig", "conf", "scripts", "misc"],
+      "enum": ["conf", "docs", "misc", "rig", "scripts", "test", "util"],
       "optional": true,
       "render": "({{value}})",
       "fallback": ""

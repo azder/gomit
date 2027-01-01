@@ -1,11 +1,11 @@
 import {nodest} from '#src/nodest.js';
+import {rigNormalizeSlot} from '#src/rig/conf.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigNormalizeSlot} from '#src/rig/conf.rig.js';
 
-const {noop, each} = nodest();
+const {noop, spy, each, MT} = nodest();
 
-const E_ARGS = 'define.util.js define E.args: normalizeSlot:';
+const EA = 'define.util.js define E.args: normalizeSlot:';
 
 describe('function rigNormalizeSlot', () => {
     it('exists', () => void assert.equal(typeof rigNormalizeSlot, 'function'));
@@ -26,25 +26,29 @@ describe('function rigNormalizeSlot', () => {
     each(
         'fails schema validation on invalid slot shapes or missing normalizePattern',
         [
-            [{pass: null, fail: `${E_ARGS} normalizePattern`}, {slot: '^.{1,72}$'}],
+            [{pass: null, fail: `${EA} normalizePattern`}, {slot: '^.{1,72}$'}],
             [
-                {pass: null, fail: `${E_ARGS} slot: Slot enum must be a non-empty object or array`},
-                {normalizePattern: noop, slot: {enum: []}},
+                {pass: null, fail: `${EA} slot: Slot enum must be a non-empty object or array`},
+                {normalizePattern: noop, slot: {enum: MT.array}},
             ],
             [
-                {pass: null, fail: `${E_ARGS} slot: Slot enum must be a non-empty object or array`},
-                {normalizePattern: noop, slot: {enum: {}}},
+                {pass: null, fail: `${EA} slot: Slot enum must be a non-empty object or array`},
+                {normalizePattern: noop, slot: {enum: MT.object}},
             ],
             [
-                {pass: null, fail: `${E_ARGS} slot: Invalid slot pattern`},
-                {normalizePattern: noop, slot: {}},
+                {pass: null, fail: `${EA} slot: Invalid slot pattern`},
+                {normalizePattern: noop, slot: MT.object},
             ],
         ],
-        (expected, options) => assert.deepEqual(rigNormalizeSlot(options), expected),
+        (result, options) => {
+            const actual = rigNormalizeSlot(options);
+            assert.equal(actual.pass, result.pass);
+            assert.equal(actual.fail.endsWith(result.fail), true);
+        },
     );
 
     each(
-        'normalizes enum and pattern slot definitions into canonical slot objects',
+        'normalizes enum slot definitions without calling normalizePattern',
         [
             [
                 {
@@ -58,7 +62,6 @@ describe('function rigNormalizeSlot', () => {
                     },
                 },
                 {slot: {enum: {0: 'ui', 1: 'api'}, optional: true, render: '({{value}})'}},
-                null,
             ],
             [
                 {
@@ -72,15 +75,27 @@ describe('function rigNormalizeSlot', () => {
                     },
                 },
                 {slot: {enum: {new: {emoji: '✨'}}, render: '{{emoji}} {{key}}', fallback: 'none'}},
-                null,
             ],
+        ],
+        (expected, options) => {
+            const normalizePattern = spy();
+            const actual = rigNormalizeSlot({...options, normalizePattern: normalizePattern.mk});
+
+            assert.deepEqual(actual, expected);
+            assert.equal(normalizePattern.ut.numCalls, 0);
+        },
+    );
+
+    each(
+        'normalizes pattern slot definitions by delegating to normalizePattern',
+        [
             [
                 {
                     fail: null,
                     pass: {enum: null, pattern: /^.{1,72}$/, optional: false, render: '', fallback: ''},
                 },
                 {slot: '^.{1,72}$'},
-                /^.{1,72}$/,
+                {regex: /^.{1,72}$/, expectedPattern: ['^.{1,72}$', '']},
             ],
             [
                 {
@@ -88,21 +103,16 @@ describe('function rigNormalizeSlot', () => {
                     pass: {enum: null, pattern: /^[a-z]+$/i, optional: true, render: ' [{{value}}]', fallback: ''},
                 },
                 {slot: {pattern: ['^[a-z]+$', 'i'], optional: true, render: ' [{{value}}]'}},
-                /^[a-z]+$/i,
+                {regex: /^[a-z]+$/i, expectedPattern: ['^[a-z]+$', 'i']},
             ],
         ],
-        (expected, options, regex) => {
-            const seen = [];
-            const actual = rigNormalizeSlot({
-                ...options,
-                normalizePattern: $ => {
-                    seen.push($.pattern);
-                    return {pass: regex, fail: null};
-                },
-            });
+        (expected, options, context) => {
+            const normalizePattern = spy(() => ({pass: context.regex, fail: null}));
+            const actual = rigNormalizeSlot({...options, normalizePattern: normalizePattern.mk});
 
             assert.deepEqual(actual, expected);
-            assert.deepEqual(seen, regex ? Array.of([regex.source, regex.flags]) : []);
+            assert.equal(normalizePattern.ut.numCalls, 1);
+            assert.deepEqual(normalizePattern.ut.fst.opts.pattern, context.expectedPattern);
         },
     );
 });

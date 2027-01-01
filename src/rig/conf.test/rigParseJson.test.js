@@ -5,6 +5,8 @@ import {rigParseJson} from '#src/rig/conf.rig.js';
 
 const {each} = nodest();
 
+const EA = 'define.util.js define E.args: parseJson:';
+
 describe('function rigParseJson', () => {
     it('exists', () => void assert.equal(typeof rigParseJson, 'function'));
     it('implementation exists', () => void assert.equal(typeof rigParseJson.impl, 'function'));
@@ -12,10 +14,14 @@ describe('function rigParseJson', () => {
     each(
         'fails schema validation if raw is not a string',
         [
-            [{pass: null, fail: 'define.util.js define E.args: parseJson: raw'}, {raw: null}],
-            [{pass: null, fail: 'define.util.js define E.args: parseJson: raw'}, {raw: 123}],
+            [{pass: null, fail: `${EA} raw`}, {raw: null}],
+            [{pass: null, fail: `${EA} raw`}, {raw: 123}],
         ],
-        (expected, options) => assert.deepEqual(rigParseJson(options), expected),
+        (result, options) => {
+            const actual = rigParseJson(options);
+            assert.equal(actual.pass, result.pass);
+            assert.equal(actual.fail.endsWith(result.fail), true);
+        },
     );
 
     each(

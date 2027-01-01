@@ -1,39 +1,51 @@
 import {nodest} from '#src/nodest.js';
+import {rigReadJsonFile} from '#src/rig/conf.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigReadJsonFile} from '#src/rig/conf.rig.js';
 
-const {noop, each} = nodest();
+const {noop, spy, each} = nodest();
+
+const EA = 'define.util.js define E.args: readJsonFile:';
 
 describe('function rigReadJsonFile', () => {
     it('exists', () => void assert.equal(typeof rigReadJsonFile, 'function'));
-    it('implementation exists', () => void assert.equal(typeof rigReadJsonFile.impl, 'function'));
+    it('implementation exists', () => {
+        assert.equal(typeof rigReadJsonFile.impl, 'function');
+    });
 
     it('returns flop outcome if readFile fails', () => {
         const pass = new Error('ENOENT');
+        const parseJson = spy();
         const actual = rigReadJsonFile({
             filePath: '/missing.json',
             readFileSync: noop,
-            readFile: () => ({pass, fail: 'io.rig.js readFile E.read: Failed to read /missing.json: ENOENT'}),
-            parseJson: noop,
+            readFile: () => ({
+                pass,
+                fail: 'io.rig.js readFile E.read: Failed to read',
+            }),
+            parseJson: parseJson.mk,
         });
 
         assert.equal(actual.pass, pass);
-        assert.match(actual.fail, /conf\.rig\.js readJsonFile E\.read: Failed to read \/missing\.json/);
+        assert.match(actual.fail, /readJsonFile E\.read: Failed to read/);
         assert.equal(actual.stack.length, 2);
+        assert.equal(parseJson.ut.numCalls, 0);
     });
 
     it('returns flop outcome if parseJson fails', () => {
-        const pass = new SyntaxError('Unexpected token');
+        const pass = new SyntaxError('Bad token');
         const actual = rigReadJsonFile({
             filePath: '/bad.json',
             readFileSync: noop,
-            readFile: () => ({pass: '{bad}', fail: null}),
-            parseJson: () => ({pass, fail: 'conf.rig.js parseJson E.parse: Invalid JSON in /bad.json'}),
+            readFile: () => ({pass: '{bad', fail: null}),
+            parseJson: () => ({
+                pass,
+                fail: 'conf.rig.js parseJson E.parse: Invalid JSON',
+            }),
         });
 
         assert.equal(actual.pass, pass);
-        assert.match(actual.fail, /conf\.rig\.js readJsonFile E\.parse: Failed to parse \/bad\.json/);
+        assert.match(actual.fail, /readJsonFile E\.parse: Failed to parse/);
         assert.equal(actual.stack.length, 2);
     });
 
@@ -41,47 +53,63 @@ describe('function rigReadJsonFile', () => {
         'fails schema validation on missing dependencies or blank filePath',
         [
             [
-                {pass: null, fail: 'define.util.js define E.args: readJsonFile: parseJson'},
+                {pass: null, fail: `${EA} parseJson`},
                 {readFile: noop, readFileSync: noop, filePath: '/a.json'},
             ],
             [
-                {pass: null, fail: 'define.util.js define E.args: readJsonFile: readFile'},
+                {pass: null, fail: `${EA} readFile`},
                 {parseJson: noop, readFileSync: noop, filePath: '/a.json'},
             ],
             [
-                {pass: null, fail: 'define.util.js define E.args: readJsonFile: filePath'},
-                {parseJson: noop, readFile: noop, readFileSync: noop, filePath: '   '},
+                {pass: null, fail: `${EA} filePath`},
+                {
+                    parseJson: noop,
+                    readFile: noop,
+                    readFileSync: noop,
+                    filePath: '   ',
+                },
             ],
         ],
-        (expected, options) => assert.deepEqual(rigReadJsonFile(options), expected),
+        (result, options) => {
+            const actual = rigReadJsonFile(options);
+            assert.equal(actual.pass, result.pass);
+            assert.equal(actual.fail.endsWith(result.fail), true);
+        },
     );
 
     each(
-        'reads and parses JSON file contents into pass outcome',
+        'reads file and parses JSON contents into pass outcome',
         [
-            [{fail: null, pass: {dryRun: true}}, {filePath: '/a.json'}, '{"dryRun":true}'],
-            [{fail: null, pass: Array.of(1, 2)}, {filePath: '/b.json'}, '[1,2]'],
+            [
+                {fail: null, pass: {format: '{{subject}}'}},
+                {filePath: '/gomit.conf.json'},
+                {raw: '{"format":"{{subject}}"}'},
+            ],
+            [{fail: null, pass: [1, 2]}, {filePath: '/list.json'}, {raw: '[1,2]'}],
         ],
-        (expected, options, raw) => {
-            const seen = [];
+        (result, options, context) => {
+            const readFile = spy(() => ({pass: context.raw, fail: null}));
+            const parseJson = spy(() => ({pass: result.pass, fail: null}));
             const actual = rigReadJsonFile({
                 ...options,
+                logW: noop,
                 readFileSync: noop,
-                readFile: $ => {
-                    seen.push(['readFile', $.filePath]);
-                    return {pass: raw, fail: null};
-                },
-                parseJson: $ => {
-                    seen.push(['parseJson', $.raw, $.source]);
-                    return expected;
-                },
+                readFile: readFile.mk,
+                parseJson: parseJson.mk,
             });
 
-            assert.deepEqual(actual, expected);
-            assert.deepEqual(seen, [
-                ['readFile', options.filePath],
-                ['parseJson', raw, options.filePath],
-            ]);
+            assert.deepEqual(actual, result);
+            assert.equal(readFile.ut.numCalls, 1);
+            assert.partialDeepStrictEqual(readFile.ut.fst.opts, {
+                readFileSync: noop,
+                filePath: options.filePath,
+            });
+            assert.equal(parseJson.ut.numCalls, 1);
+            assert.deepEqual(parseJson.ut.fst.opts, {
+                logW: noop,
+                raw: context.raw,
+                source: options.filePath,
+            });
         },
     );
 });

@@ -23,3 +23,23 @@ export namespace rigBoot {
 }
 
 export const rigBoot: gomit.AsyncRig<rigBoot.$, rigBoot.Pass>;
+
+export namespace main {
+    export type $ = {
+        L: gomit.Logger;
+        argv?: unknown[];
+        createInterface: typeof import('node:readline/promises').createInterface;
+        cwd: string;
+        execFileSync: typeof import('node:child_process').execFileSync;
+        existsSync: typeof import('node:fs').existsSync;
+        exit: (code: number) => void;
+        homedir: string;
+        join: typeof import('node:path').join;
+        parseArgs: typeof import('node:util').parseArgs;
+        readFileSync: typeof import('node:fs').readFileSync;
+        stdin: NodeJS.ReadableStream;
+        stdout: NodeJS.WritableStream;
+    };
+}
+
+export const main: gomit.AsyncRig<main.$, boolean | symbol>;

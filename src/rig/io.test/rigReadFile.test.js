@@ -1,13 +1,17 @@
 import {nodest} from '#src/nodest.js';
+import {rigReadFile} from '#src/rig/io.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigReadFile} from '#src/rig/io.rig.js';
 
-const {each} = nodest();
+const {noop, spy, each} = nodest();
+
+const EA = 'define.util.js define E.args: readFile:';
 
 describe('function rigReadFile', () => {
     it('exists', () => void assert.equal(typeof rigReadFile, 'function'));
-    it('implementation exists', () => void assert.equal(typeof rigReadFile.impl, 'function'));
+    it('implementation exists', () => {
+        assert.equal(typeof rigReadFile.impl, 'function');
+    });
 
     it('returns toss outcome with Error if readFileSync throws', () => {
         const boom = new Error('ENOENT');
@@ -25,30 +29,35 @@ describe('function rigReadFile', () => {
     each(
         'fails schema validation on missing readFileSync or empty filePath',
         [
-            [{pass: null, fail: 'define.util.js define E.args: readFile: readFileSync'}, {filePath: '/a.json'}],
+            [{pass: null, fail: `${EA} readFileSync`}, {filePath: '/a.json'}],
             [
-                {pass: null, fail: 'define.util.js define E.args: readFile: filePath'},
-                {readFileSync: () => '', filePath: '   '},
+                {pass: null, fail: `${EA} filePath`},
+                {readFileSync: noop, filePath: '   '},
             ],
         ],
-        (expected, options) => assert.deepEqual(rigReadFile(options), expected),
+        (result, options) => {
+            const actual = rigReadFile(options);
+            assert.equal(actual.pass, result.pass);
+            assert.equal(actual.fail.endsWith(result.fail), true);
+        },
     );
 
     each(
         'reads file contents with utf8 encoding into pass outcome',
         [
-            [{fail: null, pass: '{"ok":true}'}, '/a.json', '{"ok":true}'],
-            [{fail: null, pass: ''}, '/empty.json', ''],
+            [{fail: null, pass: '{"ok":true}'}, {filePath: '/a.json'}, {content: '{"ok":true}'}],
+            [{fail: null, pass: ''}, {filePath: '/empty.json'}, {content: ''}],
         ],
-        (expected, filePath, content) => {
-            const seen = [];
-            const readFileSync = (...args) => {
-                seen.push(args);
-                return content;
-            };
+        (result, options, context) => {
+            const readFileSync = spy(() => context.content);
+            const actual = rigReadFile({
+                ...options,
+                readFileSync: readFileSync.mk,
+            });
 
-            assert.deepEqual(rigReadFile({readFileSync, filePath}), expected);
-            assert.deepEqual(seen, [[filePath, 'utf8']]);
+            assert.deepEqual(actual, result);
+            assert.equal(readFileSync.ut.numCalls, 1);
+            assert.deepEqual(readFileSync.ut.fst.args, [options.filePath, 'utf8']);
         },
     );
 });

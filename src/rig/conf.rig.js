@@ -80,7 +80,7 @@ const validatePattern = $ => {
     const flags = second($);
 
     if (!isStringFilled(source)) return fail('Pattern source must be a non-empty string');
-    if (isStringFilled(flags)) return pass([source, flags]);
+    if (isString(flags)) return pass([source, trm(flags)]);
     if (isNotNil(flags)) return fail('Pattern flags must be a string');
 
     return pass([source, '']);

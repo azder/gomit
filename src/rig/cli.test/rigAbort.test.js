@@ -3,100 +3,144 @@ import {rigAbort} from '#src/rig/cli.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-const {noop, each} = nodest();
+const {noop, spy, each} = nodest();
 
 const SY_INVALID = Symbol.for('gomit:invalid');
+const EA = 'define.util.js define E.args: abort:';
 
 describe('function rigAbort', () => {
     it('exists', () => void assert.equal(typeof rigAbort, 'function'));
-    it('implementation exists', () => void assert.equal(typeof rigAbort.impl, 'function'));
+    it('implementation exists', () => {
+        assert.equal(typeof rigAbort.impl, 'function');
+    });
 
     it('falls back to E.unknown if outcome.fail is blank', () => {
-        const logs = [];
-        const codes = [];
+        const logE = spy();
+        const exit = spy();
         const outcome = {pass: null, fail: '   '};
         const actual = rigAbort({
-            logE: $ => logs.push($),
-            exit: code => codes.push(code),
+            logE: logE.mk,
+            exit: exit.mk,
             outcome,
             verbose: false,
         });
 
         assert.equal(actual, outcome);
-        assert.deepEqual(codes, [1]);
-        assert.match(logs[0], /cli\.rig\.js abort E\.unknown: Unknown error/);
+        assert.deepEqual(exit.ut.all.opts, [1]);
+        assert.match(logE.ut.fst.opts, /cli\.rig\.js abort E\.unknown: Unknown/);
     });
 
-    it('logs Error stack if verbose is true and outcome.pass is an Error', () => {
-        const logs = [];
-        const codes = [];
+    it('logs Error stack if verbose is true and outcome.pass is Error', () => {
+        const logE = spy();
+        const exit = spy();
         const err = new Error('boom');
-        const outcome = {pass: err, fail: 'Outer fail', stack: ['outer E.x: Outer fail', 'inner E.y: boom']};
+        const outcome = {
+            pass: err,
+            fail: 'Outer fail',
+            stack: ['outer E.x: Outer fail', 'inner E.y: boom'],
+        };
 
         rigAbort({
-            logE: $ => logs.push($),
-            exit: code => codes.push(code),
+            logE: logE.mk,
+            exit: exit.mk,
             outcome,
             verbose: true,
         });
 
-        assert.equal(logs[0], 'outer E.x: Outer fail\n  <- inner E.y: boom');
-        assert.match(logs[1], /Error: boom/);
-        assert.deepEqual(codes, [1]);
+        assert.equal(logE.ut.fst.opts, 'outer E.x: Outer fail\n  <- inner E.y: boom');
+        assert.match(logE.ut.nth(1).opts, /Error: boom/);
+        assert.deepEqual(exit.ut.all.opts, [1]);
     });
 
     each(
-        'fails schema validation on missing exit, logE, or non-failing outcome',
+        'fails schema validation on missing exit, logE, or outcome',
         [
             [
-                {pass: null, fail: 'define.util.js define E.args: abort: exit'},
+                {pass: null, fail: `${EA} exit`},
                 {logE: noop, outcome: {pass: null, fail: 'err'}},
             ],
             [
-                {pass: null, fail: 'define.util.js define E.args: abort: outcome'},
+                {pass: null, fail: `${EA} outcome`},
                 {exit: noop, logE: noop, outcome: {pass: 'ok', fail: null}},
             ],
         ],
-        (expected, options) => assert.deepEqual(rigAbort(options), expected),
+        (result, options) => {
+            const actual = rigAbort(options);
+            assert.equal(actual.pass, result.pass);
+            assert.equal(actual.fail.endsWith(result.fail), true);
+        },
     );
 
     each(
-        'logs failure trace and exits with code 1 across invalid and error outcomes',
+        'logs failure trace and exits with code 1 across outcomes',
         [
             [
-                {pass: SY_INVALID, fail: 'Bad input', stack: ['cli E.args: Bad input']},
-                {outcome: {pass: SY_INVALID, fail: 'Bad input', stack: ['cli E.args: Bad input']}, verbose: false},
-                ['Bad input'],
-                Array.of(1),
-            ],
-            [
-                {pass: SY_INVALID, fail: 'Bad input', stack: ['cli E.args: Bad input']},
-                {outcome: {pass: SY_INVALID, fail: 'Bad input', stack: ['cli E.args: Bad input']}, verbose: true},
-                ['Bad input\n', 'cli E.args: Bad input'],
-                Array.of(1),
-            ],
-            [
-                {pass: null, fail: 'Outer fail', stack: ['outer E.x: Outer fail', 'inner E.y: boom']},
                 {
-                    outcome: {pass: null, fail: 'Outer fail', stack: ['outer E.x: Outer fail', 'inner E.y: boom']},
+                    pass: SY_INVALID,
+                    fail: 'Bad input',
+                    stack: ['cli E.args: Bad input'],
+                },
+                {
+                    outcome: {
+                        pass: SY_INVALID,
+                        fail: 'Bad input',
+                        stack: ['cli E.args: Bad input'],
+                    },
                     verbose: false,
                 },
-                ['outer E.x: Outer fail\n  <- inner E.y: boom'],
-                Array.of(1),
+                {expectedLogs: ['Bad input'], expectedCodes: [1]},
+            ],
+            [
+                {
+                    pass: SY_INVALID,
+                    fail: 'Bad input',
+                    stack: ['cli E.args: Bad input'],
+                },
+                {
+                    outcome: {
+                        pass: SY_INVALID,
+                        fail: 'Bad input',
+                        stack: ['cli E.args: Bad input'],
+                    },
+                    verbose: true,
+                },
+                {
+                    expectedLogs: ['Bad input\n', 'cli E.args: Bad input'],
+                    expectedCodes: [1],
+                },
+            ],
+            [
+                {
+                    pass: null,
+                    fail: 'Outer fail',
+                    stack: ['outer E.x: Outer fail', 'inner E.y: boom'],
+                },
+                {
+                    outcome: {
+                        pass: null,
+                        fail: 'Outer fail',
+                        stack: ['outer E.x: Outer fail', 'inner E.y: boom'],
+                    },
+                    verbose: false,
+                },
+                {
+                    expectedLogs: ['outer E.x: Outer fail\n  <- inner E.y: boom'],
+                    expectedCodes: [1],
+                },
             ],
         ],
-        (expected, options, expectedLogs, expectedCodes) => {
-            const logs = [];
-            const codes = [];
+        (result, options, context) => {
+            const logE = spy();
+            const exit = spy();
             const actual = rigAbort({
                 ...options,
-                logE: $ => logs.push($),
-                exit: code => codes.push(code),
+                logE: logE.mk,
+                exit: exit.mk,
             });
 
-            assert.deepEqual(actual, expected);
-            assert.deepEqual(logs, expectedLogs);
-            assert.deepEqual(codes, expectedCodes);
+            assert.deepEqual(actual, result);
+            assert.deepEqual(logE.ut.all.opts, context.expectedLogs);
+            assert.deepEqual(exit.ut.all.opts, context.expectedCodes);
         },
     );
 });

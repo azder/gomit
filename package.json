@@ -1,6 +1,6 @@
 {
   "name": "@azhder/gomit",
-  "version": "0.0.7+7",
+  "version": "0.0.8+8",
   "description": "Zero-dependency interactive CLI helper for crafting structured git commit messages from a declarative .gomit.conf.json config",
   "license": "MIT",
   "author": "azder <https://github.com/azder>",

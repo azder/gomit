@@ -17,32 +17,23 @@ const tag = prefix =>
     });
 
 /**
- * Self-diagnostic error tags for failures originating inside `define.util.js` itself.
- * A special case with short url in `'url name E.<key>'`
- *  because many errors will be reported by this utility
- * */
-const ED = tag(
-    `${str(import.meta.url)
-        .split('/')
-        .pop()} define`,
-);
-
-/**
  * Wraps a transformer or coercer function so its return value (or thrown error) is always an `Outcome` envelope.
  *
  * @template {(...$$: any[]) => any} F
  * @param {F} $
  * @returns {(...$$: Parameters<F>) => gomit.Outcome<Awaited<ReturnType<F>>, unknown>}
  */
-export const coerce =
-    $ =>
-    (...$$) => {
+export const coerce = $ => {
+    const E = tag(`${str(import.meta.url)} coerce`);
+
+    return (...$$) => {
         try {
             return outcome($(...$$));
         } catch (e) {
-            return toss($?.name || `${ED.coerce} Problem wrapping into outcome`, e);
+            return toss($?.name || `${E.coerce}: Problem wrapping into outcome`, e);
         }
     };
+};
 
 // Predicate rules fail if returning `false` or an `Outcome` with a non-nil `.fail`.
 const isValBad = ([, v]) => false === v || (true !== v && isFail(v));
@@ -63,13 +54,15 @@ const isValUntrue = ([, v]) => true !== v;
  * @returns {($?: unknown) => gomit.Outcome<gomit.Dict, string>}
  */
 export const schema = spec => {
-    if (!isObject(spec)) return tie(poop, `${ED.spec}: Shape spec must be an object`);
+    const E = tag(`${str(import.meta.url)} schema`);
+
+    if (!isObject(spec)) return tie(poop, `${E.spec}: Shape spec must be an object`);
 
     // Hoist entry enumeration to definition time so runtime calls avoid repeated reflection.
     const specKvs = o2kves(spec);
 
     return $ => {
-        if (!isObject($)) return fail(`${ED.value} Expected an object`);
+        if (!isObject($)) return fail(`${E.value}: Expected an object`);
 
         const resultKvs = specKvs.map(([k, r]) => [k, isFunction(r) ? r($[k]) : r]);
         const failKvs = resultKvs.filter(isValBad);
@@ -131,6 +124,8 @@ export const schema = spec => {
  * @param {define.Fn<S, R>} fn
  */
 export const define = (meta, fn) => {
+    const ED = tag(`${str(import.meta.url)} define`);
+
     if (!isFunction(fn)) return tie(poop, `${ED.target}: Target must be a function, got ${str(fn)}`);
 
     const ms = meta?.schema;

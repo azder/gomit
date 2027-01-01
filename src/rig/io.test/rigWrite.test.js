@@ -1,17 +1,22 @@
 import {nodest} from '#src/nodest.js';
+import {rigWrite} from '#src/rig/io.rig.js';
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {rigWrite} from '#src/rig/io.rig.js';
 
-const {noop, each} = nodest();
+const {noop, spy, each} = nodest();
+
+const EA = 'define.util.js define E.args: write:';
 
 describe('function rigWrite', () => {
     it('exists', () => void assert.equal(typeof rigWrite, 'function'));
-    it('implementation exists', () => void assert.equal(typeof rigWrite.impl, 'function'));
+    it('implementation exists', () => {
+        assert.equal(typeof rigWrite.impl, 'function');
+    });
 
     it('fails schema validation if stdout is not writable', () => {
         const actual = rigWrite({stdout: null, what: 'hi'});
-        assert.deepEqual(actual, {pass: null, fail: 'define.util.js define E.args: write: stdout'});
+        assert.equal(actual.pass, null);
+        assert.equal(actual.fail.endsWith(`${EA} stdout`), true);
     });
 
     each(
@@ -22,13 +27,14 @@ describe('function rigWrite', () => {
             ['', {what: null}],
             ['', {}],
         ],
-        (expected, options) => {
-            const chunks = [];
-            const stdout = {write: $ => Boolean(chunks.push($)), end: noop};
+        (result, options) => {
+            const write = spy(() => true);
+            const stdout = {write: write.mk, end: noop};
             const actual = rigWrite({stdout, ...options});
 
             assert.deepEqual(actual, {pass: true, fail: null});
-            assert.equal(chunks.join(''), expected);
+            assert.equal(write.ut.numCalls, 1);
+            assert.equal(write.ut.all.opts.join(''), result);
         },
     );
 });

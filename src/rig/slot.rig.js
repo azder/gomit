@@ -364,7 +364,6 @@ export const rigResolveSlot = define(
             write: isFunction,
         },
     },
-    // TODO: too small facade, maybe retire resolveSlot and promote the other two as rigs
     async $ => (isObjectFilled($.slot.enum) ? resolveEnumSlot($) : resolvePatternSlot($)),
 );
 
